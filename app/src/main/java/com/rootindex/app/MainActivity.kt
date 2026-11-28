@@ -2,46 +2,62 @@ package com.rootindex.app
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
-import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.rootindex.app.ui.C
 import com.rootindex.app.ui.CheckScreen
 import com.rootindex.app.ui.DatabaseScreen
+import com.rootindex.app.ui.DeviceScreen
 import com.rootindex.app.ui.Hairline
+import com.rootindex.app.ui.I
 import com.rootindex.app.ui.Ico
 import com.rootindex.app.ui.InfoScreen
 import com.rootindex.app.ui.RootTheme
 import com.rootindex.app.ui.T
+import com.rootindex.app.ui.appBackground
 
-private enum class Tab(val label: String, @DrawableRes val icon: Int) {
-    CHECK("Check", R.drawable.ic_scan),
-    DATABASE("Database", R.drawable.ic_database),
-    ABOUT("About", R.drawable.ic_info)
+private enum class Tab(val label: String) {
+    HOME("Home"),
+    DEVICE("Device"),
+    DATABASE("Database"),
+    ABOUT("About");
+
+    val icon: ImageVector
+        get() = when (this) {
+            HOME -> I.Shield
+            DEVICE -> I.Phone
+            DATABASE -> I.Database
+            ABOUT -> I.Info
+        }
 }
 
 class MainActivity : ComponentActivity() {
@@ -52,10 +68,12 @@ class MainActivity : ComponentActivity() {
         setContent {
             RootTheme {
                 var tab by rememberSaveable { mutableIntStateOf(0) }
-                Column(Modifier.fillMaxSize().background(C.bg).statusBarsPadding()) {
+                BackHandler(enabled = tab != 0) { tab = 0 }
+                Column(Modifier.fillMaxSize().appBackground().statusBarsPadding()) {
                     Box(Modifier.weight(1f).fillMaxWidth()) {
                         when (Tab.entries[tab]) {
-                            Tab.CHECK -> CheckScreen(vm)
+                            Tab.HOME -> CheckScreen(vm, onOpenDevice = { tab = Tab.DEVICE.ordinal })
+                            Tab.DEVICE -> DeviceScreen(vm)
                             Tab.DATABASE -> DatabaseScreen()
                             Tab.ABOUT -> InfoScreen()
                         }
@@ -69,7 +87,7 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun BottomBar(selected: Int, onSelect: (Int) -> Unit) {
-    Column(Modifier.fillMaxWidth().background(C.surface).navigationBarsPadding()) {
+    Column(Modifier.fillMaxWidth().background(C.surfaceSolid).navigationBarsPadding()) {
         Hairline()
         Row(Modifier.fillMaxWidth()) {
             Tab.entries.forEachIndexed { i, t ->
@@ -78,14 +96,26 @@ private fun BottomBar(selected: Int, onSelect: (Int) -> Unit) {
                 Column(
                     Modifier
                         .weight(1f)
-                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onSelect(i) },
+                        .selectable(selected = sel, role = Role.Tab) { onSelect(i) },
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Box(Modifier.fillMaxWidth(0.35f).height(2.dp).background(if (sel) C.accent else Color.Transparent))
-                    Spacer(Modifier.height(9.dp))
-                    Ico(t.icon, tint, 22.dp)
+                    Spacer(Modifier.height(10.dp))
+                    Box(
+                        Modifier
+                            .size(width = 60.dp, height = 32.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(if (sel) C.accent.copy(alpha = 0.18f) else Color.Transparent),
+                        contentAlignment = Alignment.Center
+                    ) { Ico(t.icon, tint, 24.dp) }
                     Spacer(Modifier.height(4.dp))
-                    Text(t.label, style = T.small.copy(color = tint, fontSize = 11.sp))
+                    Text(
+                        t.label,
+                        style = T.small.copy(
+                            color = if (sel) C.text else C.muted,
+                            fontSize = 12.sp,
+                            fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal
+                        )
+                    )
                     Spacer(Modifier.height(10.dp))
                 }
             }

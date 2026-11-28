@@ -9,8 +9,10 @@ import androidx.lifecycle.viewModelScope
 import com.rootindex.app.data.device.BootInfo
 import com.rootindex.app.data.device.Decision
 import com.rootindex.app.data.device.DeviceFingerprint
+import com.rootindex.app.data.device.DeviceInfo
 import com.rootindex.app.data.device.PassiveSignals
 import com.rootindex.app.data.device.RootDetector
+import com.rootindex.app.data.device.SpecSection
 import com.rootindex.app.data.device.SuProbe
 import com.rootindex.app.data.device.Verdict
 import com.rootindex.app.data.model.Bucket
@@ -23,6 +25,7 @@ data class UiState(
     val fp: DeviceFingerprint,
     val passive: PassiveSignals,
     val boot: BootInfo? = null,
+    val specs: List<SpecSection> = emptyList(),
     val buckets: List<Bucket> = emptyList(),
     val loading: Boolean = true,
     val communityError: String? = null,
@@ -48,9 +51,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         viewModelScope.launch {
-            ui = ui.copy(boot = RootDetector.readBoot())
+            // Read first, copy afterwards: copying around a suspend call would overwrite newer state.
+            val boot = RootDetector.readBoot()
+            ui = ui.copy(boot = boot)
         }
         refreshCommunity()
+    }
+
+    fun loadSpecs() {
+        viewModelScope.launch {
+            val specs = DeviceInfo.read(getApplication<Application>())
+            ui = ui.copy(specs = specs)
+        }
     }
 
     fun refreshCommunity() {

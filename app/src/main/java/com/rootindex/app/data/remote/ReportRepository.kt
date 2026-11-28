@@ -30,9 +30,8 @@ class ReportRepository {
         val patch = if (rootType == RootType.PERSISTENT) "*" else fp.securityPatch.ifBlank { "unknown" }
         val modelArgs = listOf(fp.brandName, fp.device, fp.model)
 
-        TursoClient.execute(
+        TursoClient.transaction(
             listOf(
-                Stmt("BEGIN"),
                 Stmt("INSERT OR IGNORE INTO brands(name) VALUES (?)", listOf(fp.brandName)),
                 Stmt(
                     "INSERT OR IGNORE INTO models(brand_id, model_name, device_codename, chipset) " +
@@ -59,8 +58,7 @@ class ReportRepository {
                         "ON CONFLICT(device_key, model_id, root_type, patch_level) DO UPDATE SET " +
                         "result = excluded.result, evidence = excluded.evidence, updated_at = excluded.updated_at",
                     listOf(fp.deviceKey) + modelArgs + listOf(rootType.key, patch, result, evidence, now)
-                ),
-                Stmt("COMMIT")
+                )
             )
         )
     }

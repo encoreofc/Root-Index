@@ -21,13 +21,16 @@ object TursoClient {
         get() = BuildConfig.TURSO_URL.replace("libsql://", "https://").trimEnd('/') + "/v2/pipeline"
 
     /** Runs the statements in order on one stream. Returns the rows of each statement. */
-    suspend fun execute(stmts: List<Stmt>): List<List<Row>> = withContext(Dispatchers.IO) {
+    suspend fun execute(stmts: List<Stmt>): List<List<Row>> {
+        val text = send(stmts.map { JSONObject().put("type", "execute").put("stmt", stmtJson(it)) })
+        return stmts.indices.map { rowsOf(resultOf(text, it)) }
+    }
+
+    private suspend fun send(items: List<JSONObject>): String = withContext(Dispatchers.IO) {
         if (BuildConfig.TURSO_TOKEN.isBlank()) throw TursoException("TURSO_TOKEN is empty in this build")
 
         val requests = JSONArray()
-        stmts.forEach {
-            requests.put(JSONObject().put("type", "execute").put("stmt", stmtJson(it)))
-        }
+        items.forEach { requests.put(it) }
         requests.put(JSONObject().put("type", "close"))
         val body = JSONObject().put("requests", requests).toString()
 
@@ -45,11 +48,43 @@ object TursoClient {
             val stream = if (code in 200..299) conn.inputStream else conn.errorStream
             val text = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
             if (code !in 200..299) throw TursoException("HTTP $code: ${text.take(300)}")
-            parse(text, stmts.size)
+            text
         } finally {
             conn.disconnect()
         }
     }
+
+    /**
+     * All-or-nothing write using a Hrana batch: each step runs only if the previous one succeeded,
+     * COMMIT runs only after the last statement, otherwise ROLLBACK.
+     */
+    suspend fun transaction(stmts: List<Stmt>) {
+        val all = listOf(Stmt("BEGIN")) + stmts + Stmt("COMMIT")
+        val steps = JSONArray()
+        all.forEachIndexed { i, s ->
+            val step = JSONObject().put("stmt", stmtJson(s))
+            if (i > 0) step.put("condition", okCondition(i - 1))
+            steps.put(step)
+        }
+        steps.put(
+            JSONObject()
+                .put("stmt", stmtJson(Stmt("ROLLBACK")))
+                .put("condition", JSONObject().put("type", "not").put("cond", okCondition(all.lastIndex)))
+        )
+        val request = JSONObject().put("type", "batch").put("batch", JSONObject().put("steps", steps))
+        val result = resultOf(send(listOf(request)), 0)
+        val errors = result.getJSONArray("step_errors")
+        for (i in 0 until errors.length()) {
+            if (!errors.isNull(i)) {
+                throw TursoException(errors.getJSONObject(i).optString("message", "transaction failed"))
+            }
+        }
+        if (result.getJSONArray("step_results").isNull(all.lastIndex)) {
+            throw TursoException("Transaction was not committed")
+        }
+    }
+
+    private fun okCondition(step: Int) = JSONObject().put("type", "ok").put("step", step)
 
     suspend fun query(sql: String, vararg args: Any?): List<Row> =
         execute(listOf(Stmt(sql, args.toList()))).first()
@@ -71,25 +106,22 @@ object TursoClient {
         return JSONObject().put("sql", s.sql).put("args", args)
     }
 
-    private fun parse(text: String, count: Int): List<List<Row>> {
-        val results = JSONObject(text).getJSONArray("results")
-        val out = ArrayList<List<Row>>()
-        for (i in 0 until count) {
-            val r = results.getJSONObject(i)
-            if (r.optString("type") == "error") {
-                throw TursoException(r.optJSONObject("error")?.optString("message") ?: "unknown Turso error")
-            }
-            val rowsJson = r.getJSONObject("response").getJSONObject("result").getJSONArray("rows")
-            val rows = ArrayList<Row>()
-            for (j in 0 until rowsJson.length()) {
-                val cells = rowsJson.getJSONArray(j)
-                rows.add((0 until cells.length()).map { k ->
-                    val c = cells.getJSONObject(k)
-                    if (c.optString("type") == "null") null else c.optString("value")
-                })
-            }
-            out.add(rows)
+    private fun resultOf(text: String, index: Int): JSONObject {
+        val r = JSONObject(text).getJSONArray("results").getJSONObject(index)
+        if (r.optString("type") == "error") {
+            throw TursoException(r.optJSONObject("error")?.optString("message") ?: "unknown Turso error")
         }
-        return out
+        return r.getJSONObject("response").getJSONObject("result")
+    }
+
+    private fun rowsOf(result: JSONObject): List<Row> {
+        val rowsJson = result.getJSONArray("rows")
+        return (0 until rowsJson.length()).map { j ->
+            val cells = rowsJson.getJSONArray(j)
+            (0 until cells.length()).map { k ->
+                val c = cells.getJSONObject(k)
+                if (c.optString("type") == "null") null else c.optString("value")
+            }
+        }
     }
 }
