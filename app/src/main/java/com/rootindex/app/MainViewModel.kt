@@ -102,6 +102,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         send(type, "fail", "user_reported", "self_report", rawText(probe))
     }
 
+    fun rawReport(): String = ui.probe?.let { rawText(it) }.orEmpty()
+
     private fun rawText(probe: SuProbe): String = buildString {
         appendLine("[su]")
         appendLine(probe.raw.ifBlank { probe.error.orEmpty() })
