@@ -48,6 +48,7 @@ jobs:
         if: failure()
         shell: bash
         run: |
+          [ -f build.log ] || { echo "No app build log: an earlier step failed first. Look at that step."; exit 0; }
           echo "=============== KOTLIN / COMPILER ERRORS (e: lines) ==============="
           grep -n "^e: " build.log || echo "(none)"
           echo
