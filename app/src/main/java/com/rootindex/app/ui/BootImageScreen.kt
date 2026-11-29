@@ -183,7 +183,7 @@ private fun WorkingCard(boot: BootImageState, progress: Long) {
                     progress = { (progress.toFloat() / total.toFloat()).coerceIn(0f, 1f) },
                     modifier = Modifier.fillMaxWidth(),
                     color = C.ink,
-                    trackColor = C.line
+                    trackColor = C.track
                 )
                 Text("${mb(progress)} of ${mb(total)}", style = T.small)
             } else {

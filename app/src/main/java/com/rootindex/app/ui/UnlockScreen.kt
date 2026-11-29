@@ -13,7 +13,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -125,7 +124,7 @@ fun UnlockScreen(vm: MainViewModel, onBack: () -> Unit, onNext: () -> Unit = {})
                 )
             },
             confirmButton = {
-                TextButton(onClick = {
+                SoftTextButton(onClick = {
                     confirming = false
                     vm.startUnlock()
                 }) {
@@ -133,7 +132,7 @@ fun UnlockScreen(vm: MainViewModel, onBack: () -> Unit, onNext: () -> Unit = {})
                 }
             },
             dismissButton = {
-                TextButton(onClick = { confirming = false }) { Text("Cancel", style = T.body) }
+                SoftTextButton(onClick = { confirming = false }) { Text("Cancel", style = T.body) }
             }
         )
     }

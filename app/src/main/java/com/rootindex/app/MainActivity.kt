@@ -33,10 +33,10 @@ import com.rootindex.app.ui.VerifyScreen
 import com.rootindex.app.ui.appBackground
 
 /**
- * TABS is the two-tab home (Home / Settings, bottom nav visible). Everything else is a full-screen
- * step reached from one of the two tabs, with its own back arrow and no bottom nav.
+ * TABS is the three-tab home (Home / Superuser / Settings, bottom nav visible). Everything else is a
+ * full-screen step reached from one of the tabs, with its own back arrow and no bottom nav.
  */
-private enum class Page { TABS, ABOUT, UNLOCK, BOOT_IMAGE, PATCH, FLASH, VERIFY, CONSOLE, BRANDS, LOCAL_ROOT, SUPERUSER }
+private enum class Page { TABS, ABOUT, UNLOCK, BOOT_IMAGE, PATCH, FLASH, VERIFY, CONSOLE, BRANDS, LOCAL_ROOT }
 
 class MainActivity : ComponentActivity() {
     private val vm: MainViewModel by viewModels()
@@ -53,7 +53,7 @@ class MainActivity : ComponentActivity() {
                         Page.PATCH -> page = Page.BOOT_IMAGE
                         Page.FLASH -> page = Page.PATCH
                         Page.VERIFY -> page = Page.FLASH
-                        Page.ABOUT, Page.CONSOLE, Page.BRANDS, Page.SUPERUSER -> {
+                        Page.ABOUT, Page.CONSOLE, Page.BRANDS -> {
                             page = Page.TABS
                             tab = RootTab.SETTINGS
                         }
@@ -73,7 +73,6 @@ class MainActivity : ComponentActivity() {
                             Page.VERIFY -> VerifyScreen(vm, onBack = { page = Page.FLASH }, onDone = { page = Page.TABS })
                             Page.CONSOLE -> ConsoleScreen(vm, onBack = { page = Page.TABS; tab = RootTab.SETTINGS })
                             Page.BRANDS -> BrandScreen(onBack = { page = Page.TABS; tab = RootTab.SETTINGS })
-                            Page.SUPERUSER -> SuperuserScreen(onBack = { page = Page.TABS; tab = RootTab.SETTINGS })
                             Page.LOCAL_ROOT -> LocalRootScreen(vm, onBack = { page = Page.TABS })
                             Page.TABS -> when (tab) {
                                 RootTab.HOME -> ConnectScreen(
@@ -82,9 +81,9 @@ class MainActivity : ComponentActivity() {
                                     onBootImage = { page = Page.BOOT_IMAGE },
                                     onLocalRoot = { page = Page.LOCAL_ROOT }
                                 )
+                                RootTab.SUPERUSER -> SuperuserScreen()
                                 RootTab.SETTINGS -> SettingsScreen(
                                     onAbout = { page = Page.ABOUT },
-                                    onSuperuser = { page = Page.SUPERUSER },
                                     onConsole = { page = Page.CONSOLE },
                                     onBrands = { page = Page.BRANDS }
                                 )

@@ -1,6 +1,5 @@
 package com.rootindex.app.ui
 
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
@@ -9,9 +8,13 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.unit.dp
 
-/** All icons are SVG path data on a 24x24 grid, drawn as 1.8 px rounded strokes and tinted by the caller. */
-private fun icon(name: String, d: String, width: Float = 1.8f): ImageVector =
-    ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f)
+/**
+ * All icons are SVG path data on a 24x24 grid, drawn as 1.8 px rounded strokes and tinted by the caller.
+ * Direction icons (back, chevron) mirror automatically in right-to-left languages.
+ * The three tab icons also have an "On" twin with a heavier stroke, used for the selected tab.
+ */
+private fun icon(name: String, d: String, width: Float = 1.8f, mirror: Boolean = false): ImageVector =
+    ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f, autoMirror = mirror)
         .addPath(
             pathData = PathParser().parsePathString(d).toNodes(),
             stroke = SolidColor(Color.Black),
@@ -25,17 +28,24 @@ object I {
     val Check by lazy { icon("check", "M5 12.5 L10 17.5 L19 7", 3f) }
     val Close by lazy { icon("close", "M7 7 L17 17 M17 7 L7 17", 3f) }
     val Question by lazy { icon("question", "M8.5 9 C8.5 7 10 5.5 12 5.5 C14 5.5 15.5 7 15.5 9 C15.5 11.5 12 11.5 12 14.5 M12 18.5 L12 18.6", 2.8f) }
-    val Home by lazy { icon("home", "M3 11 L12 3.5 L21 11 M5.5 9.5 V20 H9.5 V14 H14.5 V20 H18.5 V9.5") }
-    val Settings by lazy { icon("settings", "M12 8.8 A3.2 3.2 0 1 1 11.99 8.8 Z M16.2 12 L18.5 12 M7.8 12 L5.5 12 M12 16.2 L12 18.5 M12 7.8 L12 5.5 M14.97 14.97 L16.6 16.6 M9.03 9.03 L7.4 7.4 M9.03 14.97 L7.4 16.6 M14.97 9.03 L16.6 7.4") }
+    private const val HOME = "M3 11 L12 3.5 L21 11 M5.5 9.5 V20 H9.5 V14 H14.5 V20 H18.5 V9.5"
+    private const val SHIELD = "M12 3 L19 6 V11.5 C19 16 16 19.5 12 21 C8 19.5 5 16 5 11.5 V6 Z M9 12 L11.2 14.2 L15 10"
+    private const val GEAR = "M10.34 4.79 L 10.50 2.52 L 13.50 2.52 L 13.66 4.79 A 7.4 7.4 0 0 1 15.92 5.72 L 17.64 4.23 L 19.77 6.36 L 18.28 8.08 A 7.4 7.4 0 0 1 19.21 10.34 L 21.48 10.50 L 21.48 13.50 L 19.21 13.66 A 7.4 7.4 0 0 1 18.28 15.92 L 19.77 17.64 L 17.64 19.77 L 15.92 18.28 A 7.4 7.4 0 0 1 13.66 19.21 L 13.50 21.48 L 10.50 21.48 L 10.34 19.21 A 7.4 7.4 0 0 1 8.08 18.28 L 6.36 19.77 L 4.23 17.64 L 5.72 15.92 A 7.4 7.4 0 0 1 4.79 13.66 L 2.52 13.50 L 2.52 10.50 L 4.79 10.34 A 7.4 7.4 0 0 1 5.72 8.08 L 4.23 6.36 L 6.36 4.23 L 8.08 5.72 A 7.4 7.4 0 0 1 10.34 4.79 Z M 15 12 A 3 3 0 1 1 14.99 12 Z"
+
+    val Home by lazy { icon("home", HOME) }
+    val HomeOn by lazy { icon("home_on", HOME, 2.4f) }
+    val Settings by lazy { icon("settings", GEAR) }
+    val SettingsOn by lazy { icon("settings_on", GEAR, 2.4f) }
     val Search by lazy { icon("search", "M10.5 4 A6.5 6.5 0 1 1 10.49 4 Z M15.5 15.5 L20 20") }
     val People by lazy { icon("people", "M9 4.5 A3.5 3.5 0 1 1 8.99 4.5 Z M2.5 20 C2.5 15.5 5.5 14 9 14 C12.5 14 15.5 15.5 15.5 20 M16 5 C18 5.3 19 6.8 19 8.5 C19 10.2 18 11.5 16 11.8 M17.5 14.5 C20 15.2 21.5 17 21.5 20") }
     val Usb by lazy { icon("usb", "M12 21 V4 M9 6.5 L12 3.5 L15 6.5 M12 16 L7 12.5 V9.5 M12 13.5 L17 10.5 V8.5 M10 21 H14") }
-    val Shield by lazy { icon("shield", "M12 3 L19 6 V11.5 C19 16 16 19.5 12 21 C8 19.5 5 16 5 11.5 V6 Z M9 12 L11.2 14.2 L15 10") }
+    val Shield by lazy { icon("shield", SHIELD) }
+    val ShieldOn by lazy { icon("shield_on", SHIELD, 2.4f) }
     val Database by lazy { icon("database", "M5 6 C5 4.3 8.1 3 12 3 C15.9 3 19 4.3 19 6 C19 7.7 15.9 9 12 9 C8.1 9 5 7.7 5 6 Z M5 6 V18 C5 19.7 8.1 21 12 21 C15.9 21 19 19.7 19 18 V6 M5 12 C5 13.7 8.1 15 12 15 C15.9 15 19 13.7 19 12") }
     val Info by lazy { icon("info", "M12 3 A9 9 0 1 1 11.99 3 Z M12 11 V16.5 M12 7.5 L12 7.6") }
     val Phone by lazy { icon("phone", "M8 2.5 H16 A2 2 0 0 1 18 4.5 V19.5 A2 2 0 0 1 16 21.5 H8 A2 2 0 0 1 6 19.5 V4.5 A2 2 0 0 1 8 2.5 Z M10.5 18.5 H13.5") }
-    val Back by lazy { icon("back", "M19 12 H5 M11 6 L5 12 L11 18", 2f) }
-    val Chevron by lazy { icon("chevron", "M9 5 L16 12 L9 19", 2f) }
+    val Back by lazy { icon("back", "M19 12 H5 M11 6 L5 12 L11 18", 2f, mirror = true) }
+    val Chevron by lazy { icon("chevron", "M9 5 L16 12 L9 19", 2f, mirror = true) }
     val Lock by lazy { icon("lock", "M7 10.5 H17 A2 2 0 0 1 19 12.5 V19 A2 2 0 0 1 17 21 H7 A2 2 0 0 1 5 19 V12.5 A2 2 0 0 1 7 10.5 Z M8 10.5 V7.5 C8 5 9.8 3 12 3 C14.2 3 16 5 16 7.5 V10.5 M12 14.5 V17") }
     val Unlock by lazy { icon("unlock", "M7 10.5 H17 A2 2 0 0 1 19 12.5 V19 A2 2 0 0 1 17 21 H7 A2 2 0 0 1 5 19 V12.5 A2 2 0 0 1 7 10.5 Z M8 10.5 V7 C8 4.8 9.8 3 12 3 C13.9 3 15.5 4.3 15.9 6 M12 14.5 V17") }
     val Upload by lazy { icon("upload", "M12 16 V4 M7 9 L12 4 L17 9 M4 16 V19 A1.5 1.5 0 0 0 5.5 20.5 H18.5 A1.5 1.5 0 0 0 20 19 V16") }
@@ -50,28 +60,6 @@ object I {
     val Tag by lazy { icon("tag", "M3 12 V5 A2 2 0 0 1 5 3 H12 L21 12 L12 21 Z M8 8 L8 8.1") }
     val Key by lazy { icon("key", "M8 11 A4.5 4.5 0 1 1 7.99 11 Z M11.3 12.2 L20 3.5 M16.5 7 L19.5 10 M14 9.5 L16 11.5") }
     val Bolt by lazy { icon("bolt", "M13 2.5 L5 13.5 H11 L10 21.5 L19 10 H13 Z") }
+    val Vibrate by lazy { icon("vibrate", "M9.5 4 H14.5 A1.5 1.5 0 0 1 16 5.5 V18.5 A1.5 1.5 0 0 1 14.5 20 H9.5 A1.5 1.5 0 0 1 8 18.5 V5.5 A1.5 1.5 0 0 1 9.5 4 Z M4.5 9 V15 M19.5 9 V15 M2 11 V13 M22 11 V13") }
     val Anchor by lazy { icon("anchor", "M12 3 A2.5 2.5 0 1 1 11.99 3 Z M12 8 V21 M4 13 C4 17.5 7.5 21 12 21 C16.5 21 20 17.5 20 13 M8.5 11.5 H15.5") }
-
-    /** Large device illustration for the phone card. Original artwork, not tied to any brand. */
-    val DeviceArt by lazy {
-        fun nodes(d: String) = PathParser().parsePathString(d).toNodes()
-        ImageVector.Builder("device_art", 72.dp, 112.dp, 72f, 112f)
-            .addPath(nodes("M16 2 H56 A12 12 0 0 1 68 14 V98 A12 12 0 0 1 56 110 H16 A12 12 0 0 1 4 98 V14 A12 12 0 0 1 16 2 Z"), fill = SolidColor(Color(0xFF3A404D)))
-            .addPath(
-                nodes("M16 6 H56 A8 8 0 0 1 64 14 V98 A8 8 0 0 1 56 106 H16 A8 8 0 0 1 8 98 V14 A8 8 0 0 1 16 6 Z"),
-                fill = Brush.linearGradient(
-                    listOf(Color(0xFF2E8C6C), Color(0xFF1D3B35), Color(0xFF0E1315)),
-                    start = androidx.compose.ui.geometry.Offset(8f, 6f),
-                    end = androidx.compose.ui.geometry.Offset(64f, 106f)
-                )
-            )
-            .addPath(nodes("M8 70 C24 54 40 82 64 56 V98 A8 8 0 0 1 56 106 H16 A8 8 0 0 1 8 98 Z"), fill = SolidColor(Color(0x22FFFFFF)))
-            .addPath(nodes("M30 11 H42 A2.5 2.5 0 0 1 42 16 H30 A2.5 2.5 0 0 1 30 11 Z"), fill = SolidColor(Color(0xFF0B0D12)))
-            .addPath(
-                nodes("M36 36 L49 41.5 V52 C49 61 43.5 67.5 36 71 C28.5 67.5 23 61 23 52 V41.5 Z M30.5 52.5 L34.5 56.5 L42 48.5"),
-                stroke = SolidColor(Color.White), strokeLineWidth = 2.6f,
-                strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round
-            )
-            .build()
-    }
 }

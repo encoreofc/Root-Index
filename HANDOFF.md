@@ -46,6 +46,16 @@ Android app `com.rootindex.app` (GPL-3.0)। কাজ: ফোন root করা
 - জানা সীমা: cable দিয়ে patch করলে preinit device বসে কিনা দেখা হয়নি (module-এর `sepolicy.rule` কাজ না করতে পারে); 32-bit `magisk32` build হয় না; uninstall/restore বাটন নেই।
 - আগের কোনো build দিয়ে patch করা ফোনে এই বাটন কাজ করবে না (version name আলাদা); নতুন APK দিয়ে আবার patch লাগবে।
 
+## Step 4 — নতুন ডিজাইন: সাদা, soft glass, haptic (২৯ নভেম্বর ২০২৬)
+শুধু UI বদলেছে, root-এর logic (data/ ও ViewModel) ছোঁয়া হয়নি।
+- **রং:** পুরো সাদা (#FFFFFF), accent এখন শুধু কালো ink। রঙিন কিছু থাকলে সেটা শুধু ok/bad/mixed সংকেত (ছোট dot, আইকন বা পাতলা বর্ডার)। লাভেন্ডার ও সবুজ gradient ফোন ছবি (`DeviceArt`) বাদ।
+- **Glass কার্ড:** `Panel` = হালকা top-to-bottom gradient + ১dp hairline বর্ডার + খুব হালকা shadow। আসল backdrop blur নেই (সাদা পেজের পেছনে blur করার কিছু নেই)।
+- **Haptic:** `ui/Haptics.kt`। `view.performHapticFeedback` ব্যবহার করে, কোনো permission লাগে না। Tab/back/row = tick, মূল বাটন = click, switch = toggle (Android 14+-এ আলাদা on/off)। Settings → Feel → Haptic feedback দিয়ে বন্ধ করা যায় (SharedPreferences `rootindex_ui`)। ফোনের সিস্টেম "Touch vibration" বন্ধ থাকলে অ্যাপেও কাঁপবে না।
+- **Tab:** Home / Superuser / Settings (আগে Superuser Settings-এর ভেতরে ছিল)। আইকন SVG path, selected হলে মোটা stroke + গাঢ় লেবেল।
+- **Native Compose:** বাটন Material 3 `Button`, সুইচ `Switch`, সার্চ `BasicTextField`। সব একই `softClick`/press animation ও haptic ব্যবহার করে।
+- **Accessibility/global:** টাচ টার্গেট ≥ ৪৮dp, টেক্সট কনট্রাস্ট AA, রং ছাড়াও লেখা/আকৃতিতে অবস্থা বোঝা যায়, back/chevron আইকন RTL-এ উল্টে যায়।
+- **যাচাই:** এই sandbox-এ kotlinc ছিল না, তাই **compile হয়নি**; শুধু brace/paren মেলানো আর হাতে পড়া হয়েছে। প্রথমে CI চালিয়ে compile error থাকলে ঠিক করতে হবে। আসল ফোনে haptic ও চেহারা দেখা হয়নি।
+
 ## পরীক্ষার অবস্থা
 - `apk_trust.py`: apksig সোর্স দিয়ে sign করা test APK এবং `package.rs`-এর `read_certificate` (হুবহু কপি) দিয়ে পাস।
 - `RootShell`, `SuPolicies`, `LocalRoot`, `RootCheck`: kotlinc 2.0.21 + নকল `su` দিয়ে পাস।

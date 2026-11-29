@@ -18,7 +18,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -103,7 +102,7 @@ fun FlashScreen(vm: MainViewModel, onBack: () -> Unit, onNext: () -> Unit) {
                     Panel {
                         Row(
                             Modifier.fillMaxWidth()
-                                .toggleable(value = haveBackup, role = Role.Checkbox, onValueChange = { haveBackup = it })
+                                .softToggleable(value = haveBackup, role = Role.Checkbox, onValueChange = { haveBackup = it })
                                 .padding(18.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -147,7 +146,7 @@ fun FlashScreen(vm: MainViewModel, onBack: () -> Unit, onNext: () -> Unit) {
                         },
                         modifier = Modifier.fillMaxWidth(),
                         color = C.ink,
-                        trackColor = C.line
+                        trackColor = C.track
                     )
                     Text("${mb(vm.flashSent)} of ${mb(flash.total)} sent", style = T.small)
                     Centered("Do not unplug the cable or close the app.")
@@ -188,7 +187,7 @@ fun FlashScreen(vm: MainViewModel, onBack: () -> Unit, onNext: () -> Unit) {
                 )
             },
             confirmButton = {
-                TextButton(onClick = {
+                SoftTextButton(onClick = {
                     confirming = null
                     vm.startFlash(kind)
                 }) {
@@ -196,7 +195,7 @@ fun FlashScreen(vm: MainViewModel, onBack: () -> Unit, onNext: () -> Unit) {
                 }
             },
             dismissButton = {
-                TextButton(onClick = { confirming = null }) { Text("Cancel", style = T.body) }
+                SoftTextButton(onClick = { confirming = null }) { Text("Cancel", style = T.body) }
             }
         )
     }

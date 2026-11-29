@@ -14,7 +14,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -139,7 +138,7 @@ private fun subtitleFor(phase: PatchPhase): String = when (phase) {
 private fun Option(title: String, detail: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     Row(
         Modifier.fillMaxWidth()
-            .toggleable(value = checked, role = Role.Switch, onValueChange = onChange)
+            .softToggleable(value = checked, role = Role.Switch, onValueChange = onChange)
             .padding(18.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -148,7 +147,7 @@ private fun Option(title: String, detail: String, checked: Boolean, onChange: (B
             Text(detail, style = T.small)
         }
         Spacer(Modifier.width(12.dp))
-        Switch(checked = checked, onCheckedChange = null)
+        SoftSwitch(checked = checked, onCheckedChange = null)
     }
 }
 

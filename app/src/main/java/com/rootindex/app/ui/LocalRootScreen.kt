@@ -15,9 +15,7 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -204,7 +202,7 @@ fun LocalRootScreen(vm: MainViewModel, onBack: () -> Unit) {
                 )
             },
             confirmButton = {
-                TextButton(onClick = {
+                SoftTextButton(onClick = {
                     confirmFlash = false
                     vm.startLocalFlash()
                 }) {
@@ -212,7 +210,7 @@ fun LocalRootScreen(vm: MainViewModel, onBack: () -> Unit) {
                 }
             },
             dismissButton = {
-                TextButton(onClick = { confirmFlash = false }) { Text("Cancel", style = T.body) }
+                SoftTextButton(onClick = { confirmFlash = false }) { Text("Cancel", style = T.body) }
             }
         )
     }
@@ -251,7 +249,7 @@ private fun BusyCard(line: String, note: String? = null) {
 private fun LocalOption(title: String, detail: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     Row(
         Modifier.fillMaxWidth()
-            .toggleable(value = checked, role = Role.Switch, onValueChange = onChange)
+            .softToggleable(value = checked, role = Role.Switch, onValueChange = onChange)
             .padding(18.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -260,7 +258,7 @@ private fun LocalOption(title: String, detail: String, checked: Boolean, onChang
             Text(detail, style = T.small)
         }
         Spacer(Modifier.width(12.dp))
-        Switch(checked = checked, onCheckedChange = null)
+        SoftSwitch(checked = checked, onCheckedChange = null)
     }
 }
 

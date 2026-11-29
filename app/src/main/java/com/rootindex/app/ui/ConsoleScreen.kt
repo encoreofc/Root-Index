@@ -12,7 +12,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -124,13 +123,13 @@ fun ConsoleScreen(vm: MainViewModel, onBack: () -> Unit) {
             title = { Text("${command.title}?", style = T.h2) },
             text = { Text(command.confirm.orEmpty(), style = T.small) },
             confirmButton = {
-                TextButton(onClick = {
+                SoftTextButton(onClick = {
                     pending = null
                     vm.runConsole(command)
                 }) { Text("Run", style = T.body.copy(fontWeight = FontWeight.SemiBold)) }
             },
             dismissButton = {
-                TextButton(onClick = { pending = null }) { Text("Cancel", style = T.body) }
+                SoftTextButton(onClick = { pending = null }) { Text("Cancel", style = T.body) }
             }
         )
     }

@@ -15,10 +15,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -29,6 +26,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.rootindex.app.data.local.LocalRoot
@@ -48,7 +46,7 @@ import java.io.File
  * gets none. On any other phone this screen says root is not available instead of showing a list.
  */
 @Composable
-fun SuperuserScreen(onBack: () -> Unit) {
+fun SuperuserScreen(onBack: (() -> Unit)? = null) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
@@ -100,7 +98,7 @@ fun SuperuserScreen(onBack: () -> Unit) {
     LaunchedEffect(Unit) { state = loadState(context) }
 
     Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
-        BackButton(onBack)
+        if (onBack != null) BackButton(onBack)
         ScreenTitle("Superuser", "Choose which apps may use root")
 
         when (val s = state) {
@@ -144,19 +142,21 @@ fun SuperuserScreen(onBack: () -> Unit) {
                     onRestart = { confirmRestart = true },
                     onRetry = { reload() }
                 )
-                OutlinedTextField(
+                SearchField(
                     value = query,
                     onValueChange = { query = it },
-                    singleLine = true,
-                    label = { Text("Search apps") },
-                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
+                    placeholder = "Search apps",
+                    modifier = Modifier.padding(top = 8.dp)
                 )
                 Row(
-                    Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                    Modifier
+                        .fillMaxWidth()
+                        .softToggleable(value = showSystem, role = Role.Switch, onValueChange = { showSystem = it })
+                        .padding(vertical = 10.dp, horizontal = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text("Show system apps", style = T.body, modifier = Modifier.weight(1f))
-                    Switch(checked = showSystem, onCheckedChange = { showSystem = it })
+                    SoftSwitch(checked = showSystem, onCheckedChange = null)
                 }
                 if (message != null) {
                     Panel(tint = C.bad) {
@@ -202,12 +202,12 @@ fun SuperuserScreen(onBack: () -> Unit) {
             title = { Text("Restart this phone now?") },
             text = { Text("Save anything open in other apps first.") },
             confirmButton = {
-                TextButton(onClick = {
+                SoftTextButton(onClick = {
                     confirmRestart = false
                     restart()
                 }) { Text("Restart") }
             },
-            dismissButton = { TextButton(onClick = { confirmRestart = false }) { Text("Cancel") } }
+            dismissButton = { SoftTextButton(onClick = { confirmRestart = false }) { Text("Cancel") } }
         )
     }
 
@@ -223,12 +223,12 @@ fun SuperuserScreen(onBack: () -> Unit) {
                 )
             },
             confirmButton = {
-                TextButton(onClick = {
+                SoftTextButton(onClick = {
                     confirm = null
                     change(pending, true)
                 }) { Text("Allow root") }
             },
-            dismissButton = { TextButton(onClick = { confirm = null }) { Text("Cancel") } }
+            dismissButton = { SoftTextButton(onClick = { confirm = null }) { Text("Cancel") } }
         )
     }
 }
@@ -292,7 +292,7 @@ private fun AppRow(row: AppEntry, busy: Boolean, onToggle: (Boolean) -> Unit) {
             if (busy) {
                 CircularProgressIndicator(Modifier.padding(4.dp), color = C.ink, strokeWidth = 2.5.dp)
             } else {
-                Switch(checked = row.allowed, onCheckedChange = onToggle)
+                SoftSwitch(checked = row.allowed, onCheckedChange = onToggle)
             }
         }
     }
