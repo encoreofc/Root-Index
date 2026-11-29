@@ -11,6 +11,8 @@ import org.gradle.api.tasks.PathSensitive
 import org.gradle.api.tasks.PathSensitivity
 import org.gradle.api.tasks.TaskAction
 import org.gradle.process.ExecOperations
+import java.io.File
+import java.util.Properties
 import javax.inject.Inject
 
 plugins {
@@ -19,9 +21,44 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
-// The NDK that builds riod. CI installs exactly this version; Android Gradle Plugin also downloads it
-// when it is missing.
+// The NDK that builds riod. CI installs exactly this version with sdkmanager.
 val riodNdkVersion = "27.2.12479018"
+
+private val localProperties = rootProject.file("local.properties")
+
+fun versionPart(ndk: File, index: Int): Int = ndk.name.split('.').getOrNull(index)?.toIntOrNull() ?: 0
+
+/**
+ * Finds the NDK folder by looking in the Android SDK directly (ANDROID_HOME, ANDROID_SDK_ROOT, then
+ * sdk.dir in local.properties), instead of asking Android Gradle Plugin, whose answer was empty on CI.
+ * The pinned [version] is preferred; if it is missing, the newest installed NDK is used and a warning
+ * is printed, because any recent NDK can build riod.
+ */
+fun locateNdk(version: String): File {
+    val sdkDirFromFile = localProperties.takeIf { it.isFile }?.let { file ->
+        Properties().apply { file.inputStream().use { load(it) } }.getProperty("sdk.dir")
+    }
+    val sdkRoots = listOfNotNull(System.getenv("ANDROID_HOME"), System.getenv("ANDROID_SDK_ROOT"), sdkDirFromFile)
+        .map { File(it) }
+        .filter { it.isDirectory }
+        .distinct()
+    for (root in sdkRoots) {
+        val exact = File(root, "ndk/$version")
+        if (exact.isDirectory) return exact
+    }
+    val installed = sdkRoots
+        .flatMap { root -> File(root, "ndk").listFiles()?.filter { it.isDirectory && File(it, "toolchains/llvm/prebuilt").isDirectory } ?: emptyList() }
+        .sortedWith(compareBy<File>({ versionPart(it, 0) }, { versionPart(it, 1) }, { versionPart(it, 2) }))
+    val newest = installed.lastOrNull()
+    if (newest != null) {
+        logger.warn("NDK $version is not installed; building riod with ${newest.name} instead.")
+        return newest
+    }
+    throw GradleException(
+        "No NDK found. Looked for ndk/$version in: " +
+            (if (sdkRoots.isEmpty()) "no Android SDK folder (set ANDROID_HOME)" else sdkRoots.joinToString())
+    )
+}
 
 /**
  * Builds riod (src/main/cpp/riod.c), the app's own small root daemon, for arm64.
@@ -39,7 +76,7 @@ abstract class BuildRiodTask : DefaultTask() {
     abstract val ndkVersion: Property<String>
 
     @get:Internal
-    abstract val ndkDir: DirectoryProperty
+    abstract val ndkPath: Property<String>
 
     @get:OutputDirectory
     abstract val outputDir: DirectoryProperty
@@ -49,7 +86,7 @@ abstract class BuildRiodTask : DefaultTask() {
 
     @TaskAction
     fun build() {
-        val toolchains = ndkDir.get().asFile.resolve("toolchains/llvm/prebuilt")
+        val toolchains = File(ndkPath.get(), "toolchains/llvm/prebuilt")
         val prebuilt = toolchains.listFiles()?.singleOrNull { it.isDirectory }
             ?: throw GradleException("NDK ${ndkVersion.get()} has no toolchain in $toolchains")
         // The "26" is the lowest Android version riod is built for; the app's minSdk is 26 as well.
@@ -134,7 +171,7 @@ androidComponents {
         val capitalized = variant.name.replaceFirstChar { it.uppercase() }
         val buildRiod = tasks.register<BuildRiodTask>("buildRiod$capitalized") {
             source.set(layout.projectDirectory.file("src/main/cpp/riod.c"))
-            ndkDir.set(sdkComponents.ndkDirectory)
+            ndkPath.set(providers.provider { locateNdk(riodNdkVersion).absolutePath })
             ndkVersion.set(riodNdkVersion)
         }
         variant.sources.jniLibs?.addGeneratedSourceDirectory(buildRiod, BuildRiodTask::outputDir)
