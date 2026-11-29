@@ -24,7 +24,17 @@ jobs:
         run: bash scripts/fetch-patch-files.sh
 
       - name: Build debug APK
-        run: gradle assembleDebug --no-daemon --stacktrace
+        run: gradle assembleDebug --no-daemon --stacktrace 2>&1 | tee build.log
+
+      - name: Show the actual error, if any
+        if: failure()
+        run: grep -n -B2 -A20 "^e: \|error:" build.log || tail -n 300 build.log
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: build-log
+          path: build.log
 
       - name: Check patch files inside the APK
         run: |
