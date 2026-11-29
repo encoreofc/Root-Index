@@ -43,7 +43,8 @@ Android app `com.rootindex.app` (GPL-3.0)। কাজ: ফোন root করা
 ## পরীক্ষার অবস্থা
 - `apk_trust.py`: apksig সোর্স দিয়ে sign করা test APK এবং `package.rs`-এর `read_certificate` (হুবহু কপি) দিয়ে পাস।
 - `RootShell`, `SuPolicies`, `LocalRoot`, `RootCheck`: kotlinc 2.0.21 + নকল `su` দিয়ে পাস।
-- **হয়নি:** native build, পুরো app compile, workflow run, আসল ফোন।
+- CI run #25: native Rust/C++ build সফল; `init-ld`-এর ফাইলনাম (`libinit-ld.so`) ভুল থাকায় কপি ধাপে থেমেছিল, ফিক্সড।
+- **হয়নি:** পুরো app compile, APK sign ধাপ (CI-তে), আসল ফোন।
 
 ## ❗ এখনো test হয়নি (এই sandbox-এ kotlinc/ইন্টারনেট ছিল না)
 1. Step 1 + Step 2 কোনোটাই compile/CI-তে চলেনি। প্রথমে CI চালিয়ে error থাকলে ঠিক করতে হবে।

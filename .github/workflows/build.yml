@@ -62,6 +62,10 @@ jobs:
         if: failure()
         shell: bash
         run: |
+          if [ ! -f build.log ]; then
+            echo "The app build did not start. The real error is in the earlier step marked red."
+            exit 0
+          fi
           echo "=============== KOTLIN / COMPILER ERRORS (e: lines) ==============="
           grep -n "^e: " build.log || echo "(none)"
           echo

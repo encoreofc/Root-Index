@@ -100,10 +100,13 @@ find native/out -maxdepth 2 2>&1 | head -40
 python3 "$ROOT/scripts/apk_trust.py" export native/out/generated/flags.rs "$ROOT/build/magisk-trust"
 
 OUT="native/out/arm64-v8a"
-test -f "$OUT/magiskinit"
-test -f "$OUT/magisk"
-test -f "$OUT/magiskboot"
-test -f "$OUT/init-ld"
+# init-ld is built as a shared library, so on disk it is called libinit-ld.so.
+for f in magiskinit magisk magiskboot libinit-ld.so; do
+  if [ ! -f "$OUT/$f" ]; then
+    echo "!! The build did not produce $OUT/$f"
+    exit 1
+  fi
+done
 
 mkdir -p "$ASSETS" "$JNI"
 
@@ -113,7 +116,7 @@ cp "$OUT/magiskboot" "$JNI/libbootimg.so"
 # Never executed on the host; only written into the TARGET's patched image.
 cp "$OUT/magiskinit" "$ASSETS/magiskinit"
 cp "$OUT/magisk"     "$ASSETS/magisk"
-cp "$OUT/init-ld"    "$ASSETS/init-ld"
+cp "$OUT/libinit-ld.so" "$ASSETS/init-ld"
 
 cp scripts/boot_patch.sh     "$ASSETS/boot_patch.sh"
 cp scripts/util_functions.sh "$ASSETS/util_functions.sh"
