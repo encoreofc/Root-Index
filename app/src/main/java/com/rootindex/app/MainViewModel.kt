@@ -11,6 +11,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.rootindex.app.data.adb.AdbClient
 import com.rootindex.app.data.adb.AdbKey
+import com.rootindex.app.data.adb.InstallResult
 import com.rootindex.app.data.adb.RootCheck
 import com.rootindex.app.data.boot.BootImageCheck
 import com.rootindex.app.data.console.ConsoleCommand
@@ -153,6 +154,15 @@ data class VerifyState(
     val failure: String? = null
 )
 
+/** Putting the bundled root manager app on the started target phone. */
+data class ManagerState(
+    val working: Boolean = false,
+    val line: String? = null,
+    /** Null until an attempt has finished. */
+    val ok: Boolean? = null,
+    val message: String? = null
+)
+
 data class ConsoleState(
     /** Title of the command now running, or null when idle. */
     val running: String? = null,
@@ -197,6 +207,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         private set
 
     var console by mutableStateOf(ConsoleState())
+        private set
+
+    var manager by mutableStateOf(ManagerState())
         private set
 
     private var lastSerial: String? = null
@@ -268,6 +281,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 clearPatch()
                 flash = FlashState()
                 verify = VerifyState()
+                manager = ManagerState()
             } else {
                 bootImage = bootImage.copy(target = null)
             }
@@ -475,6 +489,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         const val MAX_PICKED_BYTES = 256L * 1024 * 1024
         const val CONSOLE_TIMEOUT_MS = 15_000
         const val CONSOLE_MAX_PACKETS = 2000
+        /** Keeps third-party product names, which the installer may print, out of what the app shows. */
+        val PRODUCT_NAME = Regex("[\\w.]*magisk[\\w.]*", RegexOption.IGNORE_CASE)
     }
 
     private class PickOutcome(val file: File?, val report: BootImageCheck.Report?, val error: String?)
@@ -717,7 +733,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Looks for the booted phone over USB debugging and asks it whether root works. */
     fun verifyRoot() {
-        if (verify.phase == VerifyPhase.WORKING || flash.phase == FlashPhase.WORKING || console.running != null) return
+        if (verify.phase == VerifyPhase.WORKING || flash.phase == FlashPhase.WORKING ||
+            console.running != null || manager.working
+        ) return
         val device = usb.findAdbDevice()
         if (device == null) {
             verify = VerifyState(
@@ -743,16 +761,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             verify = withContext(Dispatchers.IO) {
                 try {
-                    val transport = usb.openAdb(device) ?: throw IOException("Could not open the debugging interface")
-                    try {
-                        val adb = AdbClient(transport, AdbKey.loadOrCreate(getApplication<Application>().filesDir))
-                        adb.connect {
-                            viewModelScope.launch {
-                                if (verify.phase == VerifyPhase.WORKING) {
-                                    verify = verify.copy(line = "Allow USB debugging on the target phone's screen")
-                                }
+                    withAdb(device, onApprovalNeeded = {
+                        viewModelScope.launch {
+                            if (verify.phase == VerifyPhase.WORKING) {
+                                verify = verify.copy(line = "Allow USB debugging on the target phone's screen")
                             }
                         }
+                    }) { adb ->
                         viewModelScope.launch {
                             if (verify.phase == VerifyPhase.WORKING) {
                                 verify = verify.copy(line = "Checking root. Answer any prompt on the target phone.")
@@ -761,14 +776,92 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         val report = RootCheck.run(adb)
                         val same = if (expected != null && report.serial != null) expected == report.serial else null
                         VerifyState(phase = VerifyPhase.DONE, report = report, samePhone = same)
-                    } finally {
-                        transport.close()
                     }
                 } catch (e: Exception) {
                     VerifyState(phase = VerifyPhase.FAILED, failure = e.message ?: e.javaClass.simpleName)
                 }
             }
             DebugLog.add("root check: ${verify.report?.outcome ?: verify.failure}")
+        }
+    }
+
+    /** Opens an authenticated debugging session, runs [block] and always releases the cable. Blocking. */
+    private fun <T> withAdb(
+        device: android.hardware.usb.UsbDevice,
+        onApprovalNeeded: () -> Unit,
+        block: (AdbClient) -> T
+    ): T {
+        val transport = usb.openAdb(device) ?: throw IOException("Could not open the debugging interface")
+        try {
+            val adb = AdbClient(transport, AdbKey.loadOrCreate(getApplication<Application>().filesDir))
+            adb.connect(onApprovalNeeded)
+            return block(adb)
+        } finally {
+            transport.close()
+        }
+    }
+
+    // ---- Root manager app ----
+
+    /** Installs the bundled manager app on the started target phone over USB debugging. */
+    fun installManager() {
+        if (manager.working || consoleBlocked() != null || console.running != null) return
+        val device = usb.findAdbDevice()
+        if (device == null) {
+            manager = ManagerState(
+                ok = false,
+                message = "No phone with USB debugging was found. Check that it has started, USB debugging is on, " +
+                    "and the cable is connected."
+            )
+            return
+        }
+        manager = ManagerState(working = true, line = "Connecting")
+        if (usb.hasPermission(device)) {
+            runInstall(device)
+        } else {
+            usb.requestPermission(device) { granted ->
+                if (granted) runInstall(device)
+                else manager = ManagerState(ok = false, message = "USB permission was not granted")
+            }
+        }
+    }
+
+    private fun runInstall(device: android.hardware.usb.UsbDevice) {
+        viewModelScope.launch {
+            fun progress(text: String) {
+                viewModelScope.launch { if (manager.working) manager = manager.copy(line = text) }
+            }
+            manager = withContext(Dispatchers.IO) {
+                val apk = File(getApplication<Application>().filesDir, "manager.apk")
+                try {
+                    getApplication<Application>().assets.open("patch/manager.apk").use { input ->
+                        apk.outputStream().use { input.copyTo(it) }
+                    }
+                    val total = apk.length()
+                    var percent = -1L
+                    val output = withAdb(device, { progress("Allow USB debugging on the target phone's screen") }) { adb ->
+                        adb.install(apk) { sent ->
+                            val now = sent * 100 / total
+                            if (now != percent) {
+                                percent = now
+                                progress(if (now < 100) "Sending: $now%" else "Installing. Check the target phone for a prompt.")
+                            }
+                        }
+                    }
+                    DebugLog.add("manager install: " + output.trim().replace(PRODUCT_NAME, "manager"))
+                    if (InstallResult.succeeded(output)) {
+                        ManagerState(ok = true, message = "Installed. Open it on the target phone and finish any setup it asks for.")
+                    } else {
+                        ManagerState(ok = false, message = InstallResult.explain(output) + " The Console log has the phone's reply.")
+                    }
+                } catch (e: Exception) {
+                    val reason = e.message ?: e.javaClass.simpleName
+                    DebugLog.add("manager install failed: $reason")
+                    ManagerState(ok = false, message = reason)
+                } finally {
+                    apk.delete()
+                }
+            }
         }
     }
 
@@ -781,6 +874,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         bootImage.phase == BootPhase.WORKING -> "The boot image step is busy. Commands are paused until it ends."
         unlock.phase == UnlockPhase.WAITING -> "Unlock is waiting for the phone. Commands are paused."
         verify.phase == VerifyPhase.WORKING -> "The root check is running. Commands are paused until it ends."
+        manager.working -> "An app is being installed. Commands are paused until it ends."
         else -> null
     }
 
@@ -835,23 +929,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private fun adbResult(device: android.hardware.usb.UsbDevice, command: ConsoleCommand): ConsoleState {
         var connected = false
         return try {
-            val transport = usb.openAdb(device) ?: throw IOException("Could not open the debugging interface")
-            try {
-                val adb = AdbClient(transport, AdbKey.loadOrCreate(getApplication<Application>().filesDir))
-                adb.connect {
-                    viewModelScope.launch {
-                        if (console.running != null) {
-                            console = console.copy(note = "Allow USB debugging on the target phone's screen")
-                        }
+            withAdb(device, onApprovalNeeded = {
+                viewModelScope.launch {
+                    if (console.running != null) {
+                        console = console.copy(note = "Allow USB debugging on the target phone's screen")
                     }
                 }
+            }) { adb ->
                 connected = true
                 DebugLog.add("adb > ${command.command}")
                 val output = adb.shell(command.command).trim()
                 DebugLog.add("adb < $output")
                 finished(command, output, true)
-            } finally {
-                transport.close()
             }
         } catch (e: Exception) {
             if (connected && command.restarts) {

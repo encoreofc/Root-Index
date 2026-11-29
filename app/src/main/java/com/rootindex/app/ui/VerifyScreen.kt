@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.rootindex.app.MainViewModel
+import com.rootindex.app.ManagerState
 import com.rootindex.app.VerifyPhase
 import com.rootindex.app.VerifyState
 import com.rootindex.app.WizardStep
@@ -54,15 +55,45 @@ fun VerifyScreen(vm: MainViewModel, onBack: () -> Unit, onDone: () -> Unit) {
             Panel {
                 InfoLine(I.Info, "Let it start into Android. The first start can take a few minutes. After an unlock it begins with setup again.")
                 Hairline()
-                InfoLine(I.Chip, "Install the root manager app that matches this build (see the project page), open it and finish any setup it asks for.")
-                Hairline()
                 InfoLine(I.Usb, "Turn on Developer options, then USB debugging. Connect the cable and allow debugging when asked.")
+                Hairline()
+                InfoLine(I.Chip, "Install the root manager app with the button below. Open it on the target phone and finish any setup it asks for.")
                 Hairline()
                 InfoLine(I.Check, "When a root request appears for Shell, allow it. If none appears, allow Shell in the manager app.")
             }
 
-            PrimaryButton(if (verify.phase == VerifyPhase.IDLE) "Check root" else "Check again", I.Check) { vm.verifyRoot() }
+            ManagerPanel(vm.manager)
+            GhostButton(
+                if (vm.manager.ok == true) "Install the root manager app again" else "Install the root manager app",
+                enabled = !vm.manager.working
+            ) { vm.installManager() }
+
+            PrimaryButton(
+                if (verify.phase == VerifyPhase.IDLE) "Check root" else "Check again",
+                I.Check,
+                enabled = !vm.manager.working
+            ) { vm.verifyRoot() }
             if (verify.report?.outcome == RootCheck.Outcome.WORKING) GhostButton("Back to start") { onDone() }
+        }
+    }
+}
+
+@Composable
+private fun ManagerPanel(manager: ManagerState) {
+    if (manager.working) {
+        Panel {
+            Column(
+                Modifier.fillMaxWidth().padding(22.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                CircularProgressIndicator(color = C.ink)
+                Text(manager.line ?: "Working", style = T.body, textAlign = TextAlign.Center)
+            }
+        }
+    } else if (manager.message != null) {
+        Panel(tint = if (manager.ok == true) C.ok else C.bad) {
+            InfoLine(if (manager.ok == true) I.Check else I.Close, manager.message)
         }
     }
 }

@@ -30,7 +30,7 @@ jobs:
         run: |
           unzip -p app/build/outputs/apk/debug/*.apk lib/arm64-v8a/libbootimg.so \
             | cmp - app/src/main/jniLibs/arm64-v8a/libbootimg.so
-          for f in magiskinit magisk init-ld boot_patch.sh util_functions.sh; do
+          for f in magiskinit magisk init-ld boot_patch.sh util_functions.sh manager.apk; do
             unzip -p app/build/outputs/apk/debug/*.apk "assets/patch/$f" \
               | cmp - "app/src/main/assets/patch/$f"
           done

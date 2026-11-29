@@ -14,6 +14,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import com.rootindex.app.ui.BootImageScreen
+import com.rootindex.app.ui.BrandScreen
 import com.rootindex.app.ui.ConnectScreen
 import com.rootindex.app.ui.ConsoleScreen
 import com.rootindex.app.ui.FlashScreen
@@ -32,6 +33,7 @@ private const val PATCH = 4
 private const val FLASH = 5
 private const val VERIFY = 6
 private const val CONSOLE = 7
+private const val BRANDS = 8
 
 class MainActivity : ComponentActivity() {
     private val vm: MainViewModel by viewModels()
@@ -59,12 +61,14 @@ class MainActivity : ComponentActivity() {
                         FLASH -> FlashScreen(vm, onBack = { page = PATCH }, onNext = { page = VERIFY })
                         VERIFY -> VerifyScreen(vm, onBack = { page = FLASH }, onDone = { page = MAIN })
                         CONSOLE -> ConsoleScreen(vm, onBack = { page = MAIN })
+                        BRANDS -> BrandScreen(onBack = { page = MAIN })
                         else -> ConnectScreen(
                             vm,
                             onAbout = { page = ABOUT },
                             onUnlock = { page = UNLOCK },
                             onBootImage = { page = BOOT_IMAGE },
-                            onConsole = { page = CONSOLE }
+                            onConsole = { page = CONSOLE },
+                            onBrands = { page = BRANDS }
                         )
                     }
                 }

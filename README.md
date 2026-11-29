@@ -24,8 +24,8 @@ Only `boot` / `init_boot` can be written. Right before writing, the app re-check
 
 On the started target phone:
 
-1. Install the root manager app that matches the patch files: the Magisk app, version v31.1, from the release page linked in `NOTICE.md`. Open it and finish any setup it asks for.
-2. Turn on Developer options and USB debugging, connect the cable and allow debugging.
+1. Turn on Developer options and USB debugging, connect the cable and allow debugging.
+2. Press "Install the root manager app". This installs the Magisk app v31.1 that is bundled with the build (see `NOTICE.md`). Open it on the target phone and finish any setup it asks for. The host phone does not need it.
 3. Press "Check root" and allow the root request for Shell on the target phone.
 
 Per-app Allow/Deny and the root log are handled by that manager app on the target phone.

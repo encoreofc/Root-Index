@@ -1,6 +1,7 @@
 package com.rootindex.app.data.adb
 
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -14,11 +15,14 @@ interface AdbTransport {
 
 /**
  * The small part of the ADB protocol needed to run one shell command on a booted phone over USB:
- * connect, authenticate, open a shell stream, read it to the end.
+ * connect, authenticate, open a stream (a shell command or an app install), read it to the end.
  */
 class AdbClient(private val transport: AdbTransport, private val key: AdbKey) {
 
     private class Message(val command: Int, val arg0: Int, val arg1: Int, val data: ByteArray)
+
+    private var peerMaxData = MAX_DATA
+    private var nextId = 1
 
     /** [onApprovalNeeded] is called when the person has to allow this host on the target phone's screen. */
     fun connect(onApprovalNeeded: () -> Unit) {
@@ -28,7 +32,10 @@ class AdbClient(private val transport: AdbTransport, private val key: AdbKey) {
         repeat(MAX_MESSAGES) {
             val message = receive(if (offeredKey) APPROVAL_TIMEOUT_MS else TIMEOUT_MS)
             when {
-                message.command == CNXN -> return
+                message.command == CNXN -> {
+                    peerMaxData = message.arg1
+                    return
+                }
                 message.command == AUTH && message.arg0 == AUTH_TOKEN -> when {
                     !signed -> {
                         send(AUTH, AUTH_SIGNATURE, 0, key.sign(message.data))
@@ -47,30 +54,86 @@ class AdbClient(private val transport: AdbTransport, private val key: AdbKey) {
     }
 
     /** Runs [command] in the phone's shell and returns everything it printed. */
-    fun shell(command: String, timeoutMs: Int = SHELL_TIMEOUT_MS): String {
-        val local = 1
-        var remote = 0
-        val out = ByteArrayOutputStream()
-        send(OPEN, local, 0, "shell:$command\u0000".toByteArray())
-        repeat(MAX_MESSAGES) {
-            val message = receive(timeoutMs)
-            if (message.arg1 != local) return@repeat
-            when (message.command) {
-                OKAY -> remote = message.arg0
-                WRTE -> {
-                    remote = message.arg0
-                    if (out.size() + message.data.size > MAX_OUTPUT) throw IOException("Too much output from the phone")
-                    out.write(message.data)
-                    send(OKAY, local, remote, ByteArray(0))
-                }
-                CLSE -> {
-                    if (remote == 0) throw IOException("The phone refused to open a shell")
-                    send(CLSE, local, remote, ByteArray(0))
-                    return out.toString("UTF-8")
+    fun shell(command: String, timeoutMs: Int = SHELL_TIMEOUT_MS): String =
+        Stream("shell:$command").use { it.readToEnd(timeoutMs) }
+
+    /**
+     * Installs [apk] by streaming it straight into the phone's package installer, so no copy is left on the
+     * phone. Returns what the installer printed. [onSent] is told the running number of bytes sent.
+     */
+    fun install(apk: File, onSent: (Long) -> Unit): String {
+        val length = apk.length()
+        return Stream("exec:cmd package install -r -S $length").use { stream ->
+            // A chunk that is not a multiple of the USB packet size always ends in a short packet.
+            val chunk = ByteArray(peerMaxData.coerceIn(MAX_DATA, READ_CHUNK) - 1)
+            var sent = 0L
+            apk.inputStream().use { input ->
+                while (!stream.closed) {
+                    val n = input.read(chunk)
+                    if (n < 0) break
+                    stream.write(chunk.copyOf(n))
+                    if (!stream.closed) {
+                        sent += n
+                        onSent(sent)
+                    }
                 }
             }
+            stream.readToEnd(INSTALL_TIMEOUT_MS)
         }
-        throw IOException("The phone did not finish the command")
+    }
+
+    /** One open service on the phone. */
+    private inner class Stream(service: String) : AutoCloseable {
+        private val local = nextId++
+        private var remote = 0
+        private val out = ByteArrayOutputStream()
+        var closed = false
+            private set
+
+        init {
+            send(OPEN, local, 0, "$service\u0000".toByteArray())
+            // The phone must accept the stream before anything may be written to it.
+            await(TIMEOUT_MS) { it.command == OKAY }
+            if (remote == 0) throw IOException("The phone refused to open the connection for this command")
+        }
+
+        fun write(data: ByteArray) {
+            send(WRTE, local, remote, data)
+            await(INSTALL_TIMEOUT_MS) { it.command == OKAY }
+        }
+
+        fun readToEnd(timeoutMs: Int): String {
+            if (!closed) await(timeoutMs) { false }
+            return out.toString("UTF-8")
+        }
+
+        /** Handles this stream's messages until [done] matches or the phone closes the stream. */
+        private fun await(timeoutMs: Int, done: (Message) -> Boolean) {
+            repeat(MAX_MESSAGES) {
+                val message = receive(timeoutMs)
+                if (message.arg1 != local) return@repeat
+                when (message.command) {
+                    OKAY -> {
+                        remote = message.arg0
+                    }
+                    WRTE -> {
+                        remote = message.arg0
+                        if (out.size() + message.data.size > MAX_OUTPUT) throw IOException("Too much output from the phone")
+                        out.write(message.data)
+                        send(OKAY, local, remote, ByteArray(0))
+                    }
+                    CLSE -> {
+                        closed = true
+                        if (remote != 0) send(CLSE, local, remote, ByteArray(0))
+                        return
+                    }
+                }
+                if (done(message)) return
+            }
+            throw IOException("The phone did not finish the command")
+        }
+
+        override fun close() = Unit
     }
 
     private fun send(command: Int, arg0: Int, arg1: Int, data: ByteArray) {
@@ -127,5 +190,6 @@ class AdbClient(private val transport: AdbTransport, private val key: AdbKey) {
         private const val TIMEOUT_MS = 10_000
         private const val APPROVAL_TIMEOUT_MS = 60_000
         private const val SHELL_TIMEOUT_MS = 40_000
+        private const val INSTALL_TIMEOUT_MS = 120_000
     }
 }

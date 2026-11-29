@@ -34,4 +34,7 @@ extract lib/arm64-v8a/libinit-ld.so    "$ASSETS/init-ld"
 extract assets/boot_patch.sh      "$ASSETS/boot_patch.sh"
 extract assets/util_functions.sh  "$ASSETS/util_functions.sh"
 
+# The matching manager app, bundled unmodified so it can be installed on the target phone.
+cp "$TMP/source.apk" "$ASSETS/manager.apk"
+
 echo "Patch files ready ($VERSION)."
