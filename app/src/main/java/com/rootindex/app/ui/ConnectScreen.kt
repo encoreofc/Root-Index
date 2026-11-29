@@ -24,7 +24,7 @@ import com.rootindex.app.MainViewModel
 import com.rootindex.app.BuildConfig
 
 @Composable
-fun ConnectScreen(vm: MainViewModel, onAbout: () -> Unit) {
+fun ConnectScreen(vm: MainViewModel, onAbout: () -> Unit, onUnlock: () -> Unit = {}) {
     val ui = vm.ui
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp),
@@ -39,6 +39,10 @@ fun ConnectScreen(vm: MainViewModel, onAbout: () -> Unit) {
             ConnectStatus.CONNECTING -> BusyCard()
             ConnectStatus.CONNECTED -> ui.device?.let { DeviceCard(it) }
             ConnectStatus.ERROR -> MessageCard(I.Close, "Couldn't connect", ui.error ?: "Unknown error", isError = true)
+        }
+
+        if (ui.status == ConnectStatus.CONNECTED) {
+            ui.device?.let { UnlockEntry(it, onUnlock) }
         }
 
         Section("How to put a phone in fastboot mode")
@@ -127,6 +131,22 @@ private fun DeviceCard(device: DeviceInfo) {
                 null -> "Unknown"
             }
         )
+    }
+}
+
+/** Under the device card: the way into the Unlock step, or a note that it is already done. */
+@Composable
+private fun UnlockEntry(device: DeviceInfo, onUnlock: () -> Unit) {
+    if (device.isUnlocked == true) {
+        Panel(tint = C.ok) {
+            Column(Modifier.fillMaxWidth().padding(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                IconBadge(I.Unlock, tint = C.ok)
+                Text("Bootloader unlocked", style = T.h2)
+                Text("This phone is ready for the next step: its boot image.", style = T.small)
+            }
+        }
+    } else {
+        PrimaryButton("Unlock bootloader", I.Unlock) { onUnlock() }
     }
 }
 

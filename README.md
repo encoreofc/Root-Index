@@ -4,8 +4,8 @@ Unlock the bootloader and root a phone from a second Android phone and a USB cab
 
 ## Status
 
-Step 1-2 of the wizard: connect over USB, read the device (product, serial, bootloader version, lock state).
-Next: unlock, boot image, patch, flash, verify.
+Steps 1-3 of the wizard: connect over USB, read the device (product, serial, bootloader version, lock state), unlock the bootloader.
+Next: boot image, patch, flash, verify.
 
 ## Build
 

@@ -16,10 +16,12 @@ import androidx.compose.ui.Modifier
 import com.rootindex.app.ui.ConnectScreen
 import com.rootindex.app.ui.InfoScreen
 import com.rootindex.app.ui.RootTheme
+import com.rootindex.app.ui.UnlockScreen
 import com.rootindex.app.ui.appBackground
 
 private const val MAIN = 0
 private const val ABOUT = 1
+private const val UNLOCK = 2
 
 class MainActivity : ComponentActivity() {
     private val vm: MainViewModel by viewModels()
@@ -34,7 +36,8 @@ class MainActivity : ComponentActivity() {
                 Box(Modifier.fillMaxSize().appBackground().statusBarsPadding()) {
                     when (page) {
                         ABOUT -> InfoScreen(onBack = { page = MAIN })
-                        else -> ConnectScreen(vm, onAbout = { page = ABOUT })
+                        UNLOCK -> UnlockScreen(vm, onBack = { page = MAIN })
+                        else -> ConnectScreen(vm, onAbout = { page = ABOUT }, onUnlock = { page = UNLOCK })
                     }
                 }
             }

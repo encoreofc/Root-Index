@@ -35,8 +35,13 @@ class FastbootClient internal constructor(
     /**
      * Sends one fastboot command and reads packets until a final OKAY/FAIL (or we give up).
      * Blocking; call this from a background thread/coroutine, never the main thread.
+     *
+     * [readTimeoutMs] is how long to wait for each reply packet. Commands that need a person to act on
+     * the phone (like unlocking) pass a long value; everything else keeps the short default.
+     * Synchronized because the device handles one command at a time.
      */
-    fun sendCommand(command: String): Response {
+    @Synchronized
+    fun sendCommand(command: String, readTimeoutMs: Int = TIMEOUT_MS): Response {
         val info = mutableListOf<String>()
         val cmdBytes = command.toByteArray(Charsets.US_ASCII)
         val written = connection.bulkTransfer(epOut, cmdBytes, cmdBytes.size, TIMEOUT_MS)
@@ -44,7 +49,7 @@ class FastbootClient internal constructor(
 
         val buf = ByteArray(RESPONSE_BUFFER_SIZE)
         repeat(MAX_PACKETS) {
-            val read = connection.bulkTransfer(epIn, buf, buf.size, TIMEOUT_MS)
+            val read = connection.bulkTransfer(epIn, buf, buf.size, readTimeoutMs)
             if (read < 4) return Response(false, "No response from device", info)
             val header = String(buf, 0, 4, Charsets.US_ASCII)
             val rest = String(buf, 4, read - 4, Charsets.US_ASCII).trimEnd('\u0000')
