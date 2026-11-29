@@ -9,25 +9,26 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
-/** White glass surfaces, ink as the only accent. Emerald / crimson / copper / slate carry meaning only. */
+/** Soft lavender, flat cards, one purple accent. No gradients, no borders, no glow. */
 object C {
-    val bg = Color(0xFFF4F6F5)
-    val glass = Color(0xC7FFFFFF)
-    val glassEdge = Color(0xFFFFFFFF)
-    val solid = Color(0xFFFDFEFE)
-    val line = Color(0x14101418)
-    val text = Color(0xFF101418)
-    val muted = Color(0xFF59626B)
-    val ink = Color(0xFF14191E)
+    val bg = Color(0xFFF3EEF8)
+    val card = Color(0xFFFAF7FC)
+    val solid = Color(0xFFFEFCFF)
+    val navBar = Color(0xFFF7F2FA)
+    val line = Color(0x14241A3A)
+    val text = Color(0xFF221A2E)
+    val muted = Color(0xFF766E85)
+    val accent = Color(0xFF8E5FB8)
+    val ink = Color(0xFF2A2036)
     val onInk = Color(0xFFFFFFFF)
-    val ok = Color(0xFF08714E)
-    val bad = Color(0xFFAE1F3B)
-    val mixed = Color(0xFF8E4A24)
-    val unknown = Color(0xFF5B6773)
+    val ok = Color(0xFF2E7D4F)
+    val bad = Color(0xFFC0392B)
+    val mixed = Color(0xFFB2642A)
+    val unknown = Color(0xFF766E85)
 }
 
 object T {
-    val title = TextStyle(fontSize = 38.sp, fontWeight = FontWeight.Medium, color = C.text, lineHeight = 44.sp, letterSpacing = (-0.5).sp)
+    val title = TextStyle(fontSize = 34.sp, fontWeight = FontWeight.Medium, color = C.text, lineHeight = 40.sp, letterSpacing = (-0.5).sp)
     val hero = TextStyle(fontSize = 24.sp, fontWeight = FontWeight.SemiBold, color = C.text, lineHeight = 30.sp)
     val h2 = TextStyle(fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = C.text, lineHeight = 26.sp)
     val body = TextStyle(fontSize = 17.sp, color = C.text, lineHeight = 25.sp)

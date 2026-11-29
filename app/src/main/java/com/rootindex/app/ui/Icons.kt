@@ -26,6 +26,7 @@ object I {
     val Close by lazy { icon("close", "M7 7 L17 17 M17 7 L7 17", 3f) }
     val Question by lazy { icon("question", "M8.5 9 C8.5 7 10 5.5 12 5.5 C14 5.5 15.5 7 15.5 9 C15.5 11.5 12 11.5 12 14.5 M12 18.5 L12 18.6", 2.8f) }
     val Home by lazy { icon("home", "M3 11 L12 3.5 L21 11 M5.5 9.5 V20 H9.5 V14 H14.5 V20 H18.5 V9.5") }
+    val Settings by lazy { icon("settings", "M12 8.8 A3.2 3.2 0 1 1 11.99 8.8 Z M16.2 12 L18.5 12 M7.8 12 L5.5 12 M12 16.2 L12 18.5 M12 7.8 L12 5.5 M14.97 14.97 L16.6 16.6 M9.03 9.03 L7.4 7.4 M9.03 14.97 L7.4 16.6 M14.97 9.03 L16.6 7.4") }
     val Search by lazy { icon("search", "M10.5 4 A6.5 6.5 0 1 1 10.49 4 Z M15.5 15.5 L20 20") }
     val People by lazy { icon("people", "M9 4.5 A3.5 3.5 0 1 1 8.99 4.5 Z M2.5 20 C2.5 15.5 5.5 14 9 14 C12.5 14 15.5 15.5 15.5 20 M16 5 C18 5.3 19 6.8 19 8.5 C19 10.2 18 11.5 16 11.8 M17.5 14.5 C20 15.2 21.5 17 21.5 20") }
     val Usb by lazy { icon("usb", "M12 21 V4 M9 6.5 L12 3.5 L15 6.5 M12 16 L7 12.5 V9.5 M12 13.5 L17 10.5 V8.5 M10 21 H14") }

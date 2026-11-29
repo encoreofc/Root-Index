@@ -21,16 +21,12 @@ import androidx.compose.ui.unit.dp
 import com.rootindex.app.ConnectStatus
 import com.rootindex.app.DeviceInfo
 import com.rootindex.app.MainViewModel
-import com.rootindex.app.BuildConfig
 
 @Composable
 fun ConnectScreen(
     vm: MainViewModel,
-    onAbout: () -> Unit,
     onUnlock: () -> Unit = {},
-    onBootImage: () -> Unit = {},
-    onConsole: () -> Unit = {},
-    onBrands: () -> Unit = {}
+    onBootImage: () -> Unit = {}
 ) {
     val ui = vm.ui
     Column(
@@ -64,9 +60,6 @@ fun ConnectScreen(
         }
 
         GhostButton("Scan again") { vm.scan() }
-        GhostButton("Before you unlock: notes by brand") { onBrands() }
-        GhostButton("Console and log") { onConsole() }
-        GhostButton("About Root Index  ·  v${BuildConfig.VERSION_NAME}") { onAbout() }
     }
 }
 

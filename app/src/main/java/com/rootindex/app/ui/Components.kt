@@ -1,7 +1,6 @@
 package com.rootindex.app.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -27,9 +27,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
@@ -41,32 +38,24 @@ import com.rootindex.app.WizardStep
 
 private val CardShape = RoundedCornerShape(26.dp)
 
-/** Pale background with two faint tints, so the translucent white cards read as glass. */
-fun Modifier.appBackground(): Modifier = drawBehind {
-    drawRect(C.bg)
-    if (size.minDimension <= 0f) return@drawBehind
-    fun glow(color: Color, center: Offset, radius: Float) =
-        drawCircle(Brush.radialGradient(listOf(color, Color.Transparent), center, radius), radius, center)
-    glow(Color(0x4D7FD1B0), Offset(size.width, size.height * 0.04f), size.width * 1.05f)
-    glow(Color(0x38B9A7C9), Offset(0f, size.height * 0.68f), size.width * 0.95f)
-}
+/** Flat lavender page fill. No gradient blobs, no glow — just the one colour. */
+fun Modifier.appBackground(): Modifier = background(C.bg)
 
 @Composable
 fun Ico(image: ImageVector, tint: Color = C.muted, size: Dp = 24.dp, modifier: Modifier = Modifier) {
     Icon(image, contentDescription = null, tint = tint, modifier = modifier.size(size))
 }
 
-/** Icon inside a glass rounded square. */
+/** Icon on a soft tinted circle. No border. */
 @Composable
-fun IconBadge(image: ImageVector, tint: Color = C.ink) {
-    val shape = RoundedCornerShape(16.dp)
+fun IconBadge(image: ImageVector, tint: Color = C.accent) {
     Box(
-        Modifier.size(48.dp).clip(shape).background(tint.copy(alpha = 0.07f)).border(1.dp, tint.copy(alpha = 0.10f), shape),
+        Modifier.size(48.dp).clip(CircleShape).background(tint.copy(alpha = 0.14f)),
         contentAlignment = Alignment.Center
-    ) { Ico(image, tint, 26.dp) }
+    ) { Ico(image, tint, 24.dp) }
 }
 
-/** Glass tag: tinted fill, fine edge, coloured text. */
+/** Flat tinted pill, no border. */
 @Composable
 fun Tag(text: String, color: Color, modifier: Modifier = Modifier) {
     val shape = RoundedCornerShape(10.dp)
@@ -75,8 +64,7 @@ fun Tag(text: String, color: Color, modifier: Modifier = Modifier) {
         style = T.tag.copy(color = color),
         modifier = modifier
             .clip(shape)
-            .background(color.copy(alpha = 0.09f))
-            .border(1.dp, color.copy(alpha = 0.24f), shape)
+            .background(color.copy(alpha = 0.14f))
             .padding(horizontal = 11.dp, vertical = 6.dp)
     )
 }
@@ -102,15 +90,14 @@ fun Section(text: String) {
     Text(text, style = T.section, modifier = Modifier.padding(start = 6.dp, top = 8.dp))
 }
 
+/** Flat card: one fill colour, no border, no translucency. */
 @Composable
 fun Panel(modifier: Modifier = Modifier, tint: Color? = null, content: @Composable ColumnScope.() -> Unit) {
     Column(
         modifier
             .fillMaxWidth()
             .clip(CardShape)
-            .background(C.glass)
-            .background(tint?.copy(alpha = 0.10f) ?: Color.Transparent)
-            .border(1.dp, tint?.copy(alpha = 0.28f) ?: C.glassEdge, CardShape),
+            .background(tint?.copy(alpha = 0.16f) ?: C.card),
         content = content
     )
 }
@@ -120,15 +107,31 @@ fun Hairline() {
     Box(Modifier.fillMaxWidth().padding(horizontal = 20.dp).height(1.dp).background(C.line))
 }
 
-/** Label above value, so long values (build fingerprint, kernel) wrap cleanly. */
+/**
+ * Label above value, so long values (build fingerprint, kernel) wrap cleanly.
+ * [icon] is accepted for source compatibility with existing call sites but is no longer drawn —
+ * one less decoration per row, closer to a plain settings-style list.
+ */
 @Composable
 fun InfoRow(icon: ImageVector, label: String, value: String, valueColor: Color = C.text) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconBadge(icon)
-        Spacer(Modifier.width(16.dp))
-        Column(Modifier.weight(1f)) {
-            Text(label, style = T.small)
-            Text(value, style = T.body.copy(color = valueColor, fontWeight = FontWeight.Medium))
+    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp)) {
+        Text(label, style = T.small)
+        Text(value, style = T.body.copy(color = valueColor, fontWeight = FontWeight.Medium))
+    }
+}
+
+/** A tappable settings-style row: icon, title, subtitle, chevron. */
+@Composable
+fun SettingsRow(icon: ImageVector, title: String, subtitle: String, onClick: () -> Unit) {
+    Panel(Modifier.clickable(onClick = onClick)) {
+        Row(Modifier.fillMaxWidth().padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconBadge(icon)
+            Spacer(Modifier.width(16.dp))
+            Column(Modifier.weight(1f)) {
+                Text(title, style = T.h2)
+                Text(subtitle, style = T.small)
+            }
+            Ico(I.Chevron, C.muted, 22.dp)
         }
     }
 }
@@ -155,7 +158,7 @@ fun StepIndicator(current: WizardStep, modifier: Modifier = Modifier) {
                         .weight(1f)
                         .height(5.dp)
                         .clip(RoundedCornerShape(3.dp))
-                        .background(if (step.ordinal <= current.ordinal) C.ink else C.line)
+                        .background(if (step.ordinal <= current.ordinal) C.accent else C.line)
                 )
             }
         }
@@ -170,7 +173,7 @@ fun Mark.color(): Color = when (this) {
     Mark.UNKNOWN -> C.unknown
 }
 
-/** Glass status mark: check, cross or question inside a tinted circle. */
+/** Flat status mark: check, cross or question inside a tinted circle. No border. */
 @Composable
 fun StatusMark(mark: Mark, size: Dp = 46.dp) {
     val color = mark.color()
@@ -180,12 +183,12 @@ fun StatusMark(mark: Mark, size: Dp = 46.dp) {
         Mark.UNKNOWN -> I.Question
     }
     Box(
-        Modifier.size(size).clip(CircleShape).background(color.copy(alpha = 0.10f)).border(1.dp, color.copy(alpha = 0.28f), CircleShape),
+        Modifier.size(size).clip(CircleShape).background(color.copy(alpha = 0.14f)),
         contentAlignment = Alignment.Center
     ) { Ico(image, color, size * 0.55f) }
 }
 
-/** One glass box per check. */
+/** One flat card per check. */
 @Composable
 fun CheckRow(mark: Mark, title: String, detail: String) {
     Panel {
@@ -216,14 +219,14 @@ fun PrimaryButton(text: String, icon: ImageVector, enabled: Boolean = true, busy
             disabledContentColor = C.muted
         )
     ) {
-        if (busy) CircularProgressIndicator(Modifier.size(22.dp), color = C.ink, strokeWidth = 2.5.dp)
+        if (busy) CircularProgressIndicator(Modifier.size(22.dp), color = C.onInk, strokeWidth = 2.5.dp)
         else Ico(icon, LocalContentColor.current, 24.dp)
         Spacer(Modifier.width(12.dp))
         Text(text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
     }
 }
 
-/** Secondary action as a glass card. */
+/** Secondary action as a flat card. */
 @Composable
 fun GhostButton(text: String, enabled: Boolean = true, onClick: () -> Unit) {
     Panel {
@@ -232,6 +235,44 @@ fun GhostButton(text: String, enabled: Boolean = true, onClick: () -> Unit) {
             style = T.body.copy(color = if (enabled) C.text else C.muted, fontWeight = FontWeight.Medium),
             textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth().clickable(enabled = enabled, onClick = onClick).padding(18.dp)
+        )
+    }
+}
+
+enum class RootTab { HOME, SETTINGS }
+
+/** The two root tabs. The selected one sits on a soft accent-tinted pill, like the rest of the app's flat style. */
+@Composable
+fun BottomNav(current: RootTab, onSelect: (RootTab) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().background(C.navBar).navigationBarsPadding().padding(vertical = 10.dp),
+        horizontalArrangement = Arrangement.Center
+    ) {
+        NavItem(I.Home, "Home", current == RootTab.HOME) { onSelect(RootTab.HOME) }
+        Spacer(Modifier.width(56.dp))
+        NavItem(I.Settings, "Settings", current == RootTab.SETTINGS) { onSelect(RootTab.SETTINGS) }
+    }
+}
+
+@Composable
+private fun NavItem(icon: ImageVector, label: String, selected: Boolean, onClick: () -> Unit) {
+    Column(
+        Modifier.clickable(onClick = onClick),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Box(
+            Modifier
+                .clip(RoundedCornerShape(16.dp))
+                .background(if (selected) C.accent.copy(alpha = 0.16f) else Color.Transparent)
+                .padding(horizontal = 20.dp, vertical = 8.dp)
+        ) { Ico(icon, if (selected) C.accent else C.muted, 24.dp) }
+        Text(
+            label,
+            style = T.tag.copy(
+                color = if (selected) C.accent else C.muted,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
+            )
         )
     }
 }
