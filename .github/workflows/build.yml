@@ -11,10 +11,17 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # The app itself builds with JDK 17. Magisk v31.1's own build script insists on JDK 25
+      # being the default 'javac', so it is installed second (the last one installed wins PATH).
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
 
       - uses: actions/setup-python@v5
         with:
@@ -31,6 +38,10 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
+          # Back to JDK 17 for the app build (the Magisk step above needed 25).
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          java -version
           gradle assembleDebug --no-daemon --console=plain 2>&1 | tee build.log
 
       - name: Show the actual error
