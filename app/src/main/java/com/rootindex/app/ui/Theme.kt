@@ -8,7 +8,6 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
-import com.rootindex.app.data.model.Status
 
 /** White glass surfaces, ink as the only accent. Emerald / crimson / copper / slate carry meaning only. */
 object C {
@@ -36,13 +35,6 @@ object T {
     val section = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = C.muted)
     val tag = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.SemiBold, lineHeight = 18.sp)
     val mono = TextStyle(fontSize = 14.sp, fontFamily = FontFamily.Monospace, color = C.muted, lineHeight = 20.sp)
-}
-
-fun Status.color(): Color = when (this) {
-    Status.PROVEN -> C.ok
-    Status.MIXED -> C.mixed
-    Status.FAILED -> C.bad
-    Status.UNVERIFIED -> C.unknown
 }
 
 @Composable

@@ -4,10 +4,6 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
-// Value comes from -P<name>, gradle.properties, or an environment variable (GitHub Actions secret).
-fun cfg(name: String, default: String = ""): String =
-    (project.findProperty(name) as String?) ?: System.getenv(name) ?: default
-
 android {
     namespace = "com.rootindex.app"
     compileSdk = 35
@@ -18,11 +14,10 @@ android {
         targetSdk = 34
         versionCode = 1
         versionName = "0.1.0"
-
-        buildConfigField("String", "TURSO_URL", "\"${cfg("TURSO_URL", "libsql://root-index-jahid.aws-ap-south-1.turso.io")}\"")
-        buildConfigField("String", "TURSO_TOKEN", "\"${cfg("TURSO_TOKEN")}\"")
     }
 
+    // A fixed, committed debug key: every CI build is signed the same way,
+    // so a new build installs over the previous one without uninstalling first.
     signingConfigs {
         getByName("debug") {
             storeFile = file("debug.keystore")

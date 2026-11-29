@@ -1,14 +1,23 @@
 # Root Index
 
-Community Android root compatibility checker (persistent vs temp root).
+Unlock the bootloader and root a phone from a second Android phone and a USB cable. No PC, no Termux.
 
-## Setup
-1. Private GitHub repo, push everything on `main`.
-2. Repo Settings -> Secrets and variables -> Actions -> New secret: `TURSO_TOKEN` (the Turso auth token).
-   `TURSO_URL` defaults to `libsql://root-index-jahid.aws-ap-south-1.turso.io`; override with a secret/env of the same name if needed.
-3. Actions tab -> "Build APK" -> download the `RootIndex-debug` artifact.
+## Status
 
-Local build: `TURSO_TOKEN=... gradle assembleDebug` (Gradle 8.10+, JDK 17).
+Step 1-2 of the wizard: connect over USB, read the device (product, serial, bootloader version, lock state).
+Next: unlock, boot image, patch, flash, verify.
 
-The schema is created by the app itself on first launch (`DatabaseInitializer`, Turso `/v2/pipeline`).
-`app/debug.keystore` is committed on purpose: a fixed signing key keeps ANDROID_ID, and so device dedup, stable across builds.
+## Build
+
+1. Push everything to the `main` branch of the GitHub repo.
+2. Actions tab -> "Build APK" -> download the `RootIndex-debug` artifact.
+
+Local build: `gradle assembleDebug` (Gradle 8.10+, JDK 17).
+
+`app/debug.keystore` is committed on purpose: a fixed signing key means each new build installs over the last one.
+
+## Using it
+
+1. Power off the phone you want to root and boot it into fastboot (bootloader) mode.
+2. Connect it to the phone running Root Index with a USB cable. If nothing is detected, put a USB OTG adapter on the host phone and plug the cable into that.
+3. Allow USB access when Android asks.

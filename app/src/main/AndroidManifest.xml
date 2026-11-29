@@ -1,16 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <uses-permission android:name="android.permission.INTERNET" />
-
-    <!-- Needed so PackageManager can see root manager apps (Android 11+ package visibility) -->
-    <queries>
-        <package android:name="com.topjohnwu.magisk" />
-        <package android:name="io.github.vvb2060.magisk" />
-        <package android:name="me.weishu.kernelsu" />
-        <package android:name="com.rifsxd.ksunext" />
-        <package android:name="me.bmax.apatch" />
-    </queries>
+    <!-- This phone acts as the USB host for the phone being rooted. -->
+    <uses-feature
+        android:name="android.hardware.usb.host"
+        android:required="true" />
 
     <application
         android:allowBackup="false"

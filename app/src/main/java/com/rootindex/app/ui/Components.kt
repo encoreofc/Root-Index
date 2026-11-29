@@ -1,6 +1,5 @@
 package com.rootindex.app.ui
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -29,9 +28,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -40,9 +37,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.rootindex.app.data.model.Bucket
-import com.rootindex.app.data.model.RootType
-import com.rootindex.app.data.model.Status
+import com.rootindex.app.WizardStep
 
 private val CardShape = RoundedCornerShape(26.dp)
 
@@ -138,6 +133,35 @@ fun InfoRow(icon: ImageVector, label: String, value: String, valueColor: Color =
     }
 }
 
+/**
+ * Progress through the seven wizard stages: "Step n of 7" on the left, the current stage name on the right,
+ * and one segment per stage underneath (filled up to and including the current one).
+ */
+@Composable
+fun StepIndicator(current: WizardStep, modifier: Modifier = Modifier) {
+    val steps = WizardStep.entries
+    Column(
+        modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 18.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Text("Step ${current.ordinal + 1} of ${steps.size}", style = T.section)
+            Text(current.label, style = T.section.copy(color = C.text))
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            steps.forEach { step ->
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .height(5.dp)
+                        .clip(RoundedCornerShape(3.dp))
+                        .background(if (step.ordinal <= current.ordinal) C.ink else C.line)
+                )
+            }
+        }
+    }
+}
+
 enum class Mark(val word: String) { YES("Yes"), NO("No"), UNKNOWN("Unknown") }
 
 fun Mark.color(): Color = when (this) {
@@ -174,65 +198,6 @@ fun CheckRow(mark: Mark, title: String, detail: String) {
             }
             Spacer(Modifier.width(10.dp))
             Tag(mark.word, mark.color())
-        }
-    }
-}
-
-/** Share of devices that rooted (emerald) against failed (crimson). */
-@Composable
-fun EvidenceBar(success: Int, fail: Int, modifier: Modifier = Modifier) {
-    Canvas(modifier.fillMaxWidth().height(8.dp)) {
-        val h = size.height
-        val radius = CornerRadius(h / 2, h / 2)
-        val total = success + fail
-        drawRoundRect(if (total == 0) C.line else C.bad, Offset.Zero, Size(size.width, h), radius)
-        if (success > 0) drawRoundRect(C.ok, Offset.Zero, Size(size.width * success / total, h), radius)
-    }
-}
-
-@Composable
-fun BucketRow(icon: ImageVector, title: String, caption: String, bucket: Bucket?) {
-    val st = bucket?.status ?: Status.UNVERIFIED
-    val s = bucket?.success ?: 0
-    val f = bucket?.fail ?: 0
-    Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconBadge(icon)
-            Spacer(Modifier.width(16.dp))
-            Column(Modifier.weight(1f)) {
-                Text(title, style = T.h2)
-                Text(caption, style = T.small)
-            }
-        }
-        Tag(st.label, st.color())
-        EvidenceBar(s, f)
-        Text(if (s + f == 0) "No reports yet" else "$s worked, $f failed", style = T.small)
-    }
-}
-
-/** Persistent card + temp card(s). [currentPatch] non-null puts this phone's patch first. */
-@Composable
-fun ModelPanels(buckets: List<Bucket>, currentPatch: String?) {
-    val persistent = buckets.firstOrNull { it.rootType == RootType.PERSISTENT.key }
-    val temps = buckets.filter { it.rootType == RootType.TEMP.key }.sortedByDescending { it.patch }
-    Panel {
-        BucketRow(I.Anchor, "Persistent root", "Unlock and flash. Survives reboot.", persistent)
-    }
-    Panel {
-        if (currentPatch != null) {
-            val patch = currentPatch.ifBlank { "unknown" }
-            BucketRow(I.Bolt, "Temp root", "Patch $patch (this phone)", temps.firstOrNull { it.patch == patch })
-            temps.filter { it.patch != patch }.forEach {
-                Hairline()
-                BucketRow(I.Bolt, "Temp root", "Patch ${it.patch}", it)
-            }
-        } else if (temps.isEmpty()) {
-            BucketRow(I.Bolt, "Temp root", "Exploit based. Depends on the security patch.", null)
-        } else {
-            temps.forEachIndexed { i, b ->
-                if (i > 0) Hairline()
-                BucketRow(I.Bolt, "Temp root", "Patch ${b.patch}", b)
-            }
         }
     }
 }
