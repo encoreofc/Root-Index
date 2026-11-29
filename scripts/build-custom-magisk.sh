@@ -55,11 +55,40 @@ keyAlias=androiddebugkey
 keyPass=android
 EOF
 
+# build.py puts Magisk's own NDK under $ANDROID_HOME/ndk/magisk. The runner's SDK folder is
+# not always writable, so fall back to a fresh folder of our own when it is not.
+SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+if [ -z "$SDK" ] || ! mkdir -p "$SDK/ndk" 2>/dev/null || [ ! -w "$SDK/ndk" ]; then
+  SDK="$TMP/android-sdk"
+  mkdir -p "$SDK"
+fi
+export ANDROID_HOME="$SDK" ANDROID_SDK_ROOT="$SDK"
+echo "Using SDK folder: $SDK"
+
+# Run Magisk's own build script directly, the same way Magisk's own CI does.
+bp() { python3 build.py "$@"; }
+
 echo "== Setting up the Magisk NDK (downloads it; needs real internet, not just GitHub) =="
-python3 scripts/env.py ./build.py -v ndk
+if ! bp -v ndk; then
+  echo "!! NDK setup failed. Details to help find out why:"
+  echo "--- SDK folder"; ls -la "$SDK" "$SDK/ndk" 2>&1 | head -20
+  echo "--- build.py help"; bp -h 2>&1 | head -30
+  echo "--- where build.py checks the NDK"; grep -n -B12 -A3 "Unmatched NDK" build.py | head -60
+  echo "--- scripts/"; ls scripts
+  exit 1
+fi
 
 echo "== Building native binaries, release mode, arm64 only =="
-python3 scripts/env.py ./build.py -vr native magisk magiskinit magiskboot
+if ! bp -vr native magisk magiskinit magiskboot; then
+  echo "!! Native build failed. Details to help find out why:"
+  echo "--- native action help"; bp native -h 2>&1 | head -30
+  echo "--- config.prop (passwords hidden)"; sed 's/Pass=.*/Pass=***/' config.prop
+  echo "--- native/out"; find native/out -maxdepth 3 2>&1 | head -40
+  exit 1
+fi
+
+echo "--- files that were built"
+find native/out -maxdepth 2 2>&1 | head -40
 
 OUT="native/out/arm64-v8a"
 test -f "$OUT/magiskinit"
