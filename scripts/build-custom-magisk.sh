@@ -40,6 +40,12 @@ echo "== Cloning Magisk $MAGISK_REF =="
 git clone --depth 1 --branch "$MAGISK_REF" https://github.com/topjohnwu/Magisk "$TMP/magisk"
 cd "$TMP/magisk"
 
+# Magisk keeps parts of itself (cxx-rs, libcxx, selinux, ...) as git submodules. A plain clone
+# leaves them empty and the native build then fails, so fetch them too.
+echo "== Fetching Magisk's submodules =="
+git submodule update --init --recursive --depth 1 || git submodule update --init --recursive
+test -f native/src/external/cxx-rs/Cargo.toml
+
 echo "== Rebranding consts.rs =="
 CONSTS="native/src/include/consts.rs"
 grep -q 'com\.topjohnwu\.magisk' "$CONSTS"
