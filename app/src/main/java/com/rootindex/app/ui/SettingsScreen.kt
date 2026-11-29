@@ -15,6 +15,7 @@ import com.rootindex.app.BuildConfig
 @Composable
 fun SettingsScreen(
     onAbout: () -> Unit,
+    onSuperuser: () -> Unit,
     onConsole: () -> Unit,
     onBrands: () -> Unit
 ) {
@@ -23,6 +24,7 @@ fun SettingsScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         ScreenTitle("Settings", "Root Index v${BuildConfig.VERSION_NAME}")
+        SettingsRow(I.Key, "Superuser", "Choose which apps may use root on this phone") { onSuperuser() }
         SettingsRow(I.Shield, "Before you unlock", "Notes by phone brand") { onBrands() }
         SettingsRow(I.Terminal, "Console and log", "Run ADB and fastboot commands by hand, read the raw log") { onConsole() }
         SettingsRow(I.Info, "About Root Index", "Version, licence and credits") { onAbout() }

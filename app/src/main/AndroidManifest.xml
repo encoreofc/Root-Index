@@ -6,6 +6,9 @@
         android:name="android.hardware.usb.host"
         android:required="true" />
 
+    <!-- Needed to list the apps on this phone so each can be allowed or denied root. -->
+    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
+
     <application
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"

@@ -2,12 +2,24 @@
 
 Root Index is distributed under the GNU General Public License v3.0 (see `LICENSE`).
 
-The boot image patching step uses files from **Magisk** by topjohnwu and
-contributors, licensed under GPL-3.0.
+The boot image patching step builds and bundles a **modified derivative of Magisk**
+by topjohnwu and contributors, licensed under GPL-3.0 (this project's own license is
+also GPL-3.0, so this is compliant).
 
-- Version: v31.1
+- Upstream version: v31.1
 - Source: https://github.com/topjohnwu/Magisk/tree/v31.1
-- Files are fetched unmodified from the official release at build time by
-  `scripts/fetch-patch-files.sh` (one native library is renamed when packaged).
-- The complete release APK is also bundled, unmodified, as `manager.apk`, so the
-  app can install it on the target phone.
+- Built from source at CI time by `scripts/build-custom-magisk.sh`, with one source
+  change from upstream: `native/src/include/consts.rs` has `APP_PACKAGE_NAME` changed
+  from `com.topjohnwu.magisk` to `com.rootindex.app`, so that the native daemon trusts
+  Root Index itself as the manager app instead of the official Magisk app. The
+  certificate it trusts (`TRUSTED_CERT`) is derived automatically, at build time, from
+  this project's own `app/debug.keystore` -- not from Magisk's.
+- One native library is renamed when packaged (`magiskboot` -> `libbootimg.so`), same
+  as upstream Magisk itself does, so Android will let it run.
+- Unlike upstream, no separate manager app is bundled or installed. Root Index itself is
+  the manager: on a phone patched with these binaries the daemon trusts it by package
+  name and signing certificate. Since upstream Magisk v31.1 there is no pop-up asking
+  an app for root; access is chosen ahead of time. Root Index's own Superuser screen
+  (Settings > Superuser) does that by running the daemon's own `magisk --sqlite`
+  command through `su`, to edit the list of allowed apps. The Superuser screen and its
+  helper are new code written for this project, not copied from Magisk.

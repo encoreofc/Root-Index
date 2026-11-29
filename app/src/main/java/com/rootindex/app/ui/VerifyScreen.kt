@@ -57,14 +57,14 @@ fun VerifyScreen(vm: MainViewModel, onBack: () -> Unit, onDone: () -> Unit) {
                 Hairline()
                 InfoLine(I.Usb, "Turn on Developer options, then USB debugging. Connect the cable and allow debugging when asked.")
                 Hairline()
-                InfoLine(I.Chip, "Install the root manager app with the button below. Open it on the target phone and finish any setup it asks for.")
+                InfoLine(I.Chip, "Install Root Index on the target phone with the button below and open it there. It is the root manager, so no other app is needed.")
                 Hairline()
-                InfoLine(I.Check, "When a root request appears for Shell, allow it. If none appears, allow Shell in the manager app.")
+                InfoLine(I.Check, "No pop-up asks for root. In Root Index on the target phone, open Settings, then Superuser, and switch on Shell.")
             }
 
             ManagerPanel(vm.manager)
             GhostButton(
-                if (vm.manager.ok == true) "Install the root manager app again" else "Install the root manager app",
+                if (vm.manager.ok == true) "Install Root Index on the target phone again" else "Install Root Index on the target phone",
                 enabled = !vm.manager.working
             ) { vm.installManager() }
 
@@ -104,9 +104,9 @@ private fun ResultCard(verify: VerifyState) {
     val (title, body) = when (report.outcome) {
         RootCheck.Outcome.WORKING -> "Root works" to "A command ran as root on the phone."
         RootCheck.Outcome.NOT_GRANTED ->
-            "Root is installed, but not allowed yet" to "The su command is there. Allow Shell in the root manager app, then check again."
+            "Root is installed, but not allowed yet" to "The su command is there. In Root Index on the target phone, open Settings, then Superuser, switch on Shell, then check again."
         RootCheck.Outcome.NOT_FOUND ->
-            "No root found" to "The phone has no su command. If it was just flashed, finish the manager app's setup and check again."
+            "No root found" to "The phone has no su command. If it was just flashed, restart it once, open Root Index on it, and check again."
     }
     val tint = when (report.outcome) {
         RootCheck.Outcome.WORKING -> C.ok

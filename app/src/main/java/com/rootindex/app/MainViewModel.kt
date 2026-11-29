@@ -155,7 +155,7 @@ data class VerifyState(
     val failure: String? = null
 )
 
-/** Putting the bundled root manager app on the started target phone. */
+/** Putting Root Index itself, which is the root manager now, on the started target phone. */
 data class ManagerState(
     val working: Boolean = false,
     val line: String? = null,
@@ -842,7 +842,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---- Root manager app ----
 
-    /** Installs the bundled manager app on the started target phone over USB debugging. */
+    /** Installs this very app on the started target phone over USB debugging; it is the root manager there. */
     fun installManager() {
         if (manager.working || consoleBlocked() != null || console.running != null) return
         val device = usb.findAdbDevice()
@@ -873,7 +873,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             manager = withContext(Dispatchers.IO) {
                 val apk = File(getApplication<Application>().filesDir, "manager.apk")
                 try {
-                    getApplication<Application>().assets.open("patch/manager.apk").use { input ->
+                    // The patched boot image trusts this app's own package name and signing key, so the
+                    // target phone gets the very same APK that is running here, not a different manager.
+                    File(getApplication<Application>().applicationInfo.sourceDir).inputStream().use { input ->
                         apk.outputStream().use { input.copyTo(it) }
                     }
                     val total = apk.length()
@@ -889,7 +891,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     }
                     DebugLog.add("manager install: " + output.trim().replace(PRODUCT_NAME, "manager"))
                     if (InstallResult.succeeded(output)) {
-                        ManagerState(ok = true, message = "Installed. Open it on the target phone and finish any setup it asks for.")
+                        ManagerState(ok = true, message = "Installed. Open Root Index on the target phone, go to Settings, then Superuser, and switch on Shell.")
                     } else {
                         ManagerState(ok = false, message = InstallResult.explain(output) + " The Console log has the phone's reply.")
                     }
