@@ -9,7 +9,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.rootindex.app.data.adb.AdbClient
+import com.rootindex.app.data.adb.AdbKey
+import com.rootindex.app.data.adb.RootCheck
 import com.rootindex.app.data.boot.BootImageCheck
+import com.rootindex.app.data.console.ConsoleCommand
+import com.rootindex.app.data.log.DebugLog
+import com.rootindex.app.data.flash.Flasher
+import com.rootindex.app.data.patch.BootPatcher
 import com.rootindex.app.data.usb.BootImageFetcher
 import com.rootindex.app.data.usb.BootloaderUnlock
 import com.rootindex.app.data.usb.FastbootClient
@@ -98,6 +105,64 @@ data class BootImageState(
     val saveMessage: String? = null
 )
 
+enum class PatchPhase { IDLE, WORKING, DONE, FAILED }
+
+data class PatchState(
+    val phase: PatchPhase = PatchPhase.IDLE,
+    /** Both match what a stock, encrypted, modern phone needs. They describe the target phone. */
+    val keepVerity: Boolean = true,
+    val keepForceEncrypt: Boolean = true,
+    /** Latest line from the patch script while it runs. */
+    val line: String? = null,
+    val output: File? = null,
+    /** The partition the output was made for; flashing it anywhere else would be wrong. */
+    val partition: String? = null,
+    val sha256: String? = null,
+    val warning: String? = null,
+    val failure: String? = null,
+    val log: String? = null,
+    val saveMessage: String? = null
+)
+
+enum class FlashPhase { IDLE, WORKING, DONE, FAILED }
+
+/** PATCHED writes the patched image; STOCK puts the original back. */
+enum class FlashKind { PATCHED, STOCK }
+
+data class FlashState(
+    val phase: FlashPhase = FlashPhase.IDLE,
+    val kind: FlashKind = FlashKind.PATCHED,
+    val stage: String? = null,
+    val total: Long = 0L,
+    val failure: String? = null,
+    val reply: String? = null,
+    /** True when a failed write may have left the partition half written. */
+    val partlyWritten: Boolean = false,
+    /** Result of the restart request. */
+    val rebootMessage: String? = null
+)
+
+enum class VerifyPhase { IDLE, WORKING, DONE, FAILED }
+
+data class VerifyState(
+    val phase: VerifyPhase = VerifyPhase.IDLE,
+    val line: String? = null,
+    val report: RootCheck.Report? = null,
+    /** False when the booted phone's serial differs from the one seen in fastboot; null when unknown. */
+    val samePhone: Boolean? = null,
+    val failure: String? = null
+)
+
+data class ConsoleState(
+    /** Title of the command now running, or null when idle. */
+    val running: String? = null,
+    /** Extra line while waiting, such as a prompt to answer on the target phone. */
+    val note: String? = null,
+    val resultTitle: String? = null,
+    val output: String? = null,
+    val ok: Boolean = true
+)
+
 class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private val usb = UsbFastbootManager(app)
@@ -117,14 +182,34 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     var bootProgress by mutableLongStateOf(0L)
         private set
 
+    var patch by mutableStateOf(PatchState())
+        private set
+
+    private val patcher = BootPatcher(app)
+
+    var flash by mutableStateOf(FlashState())
+        private set
+
+    var flashSent by mutableLongStateOf(0L)
+        private set
+
+    var verify by mutableStateOf(VerifyState())
+        private set
+
+    var console by mutableStateOf(ConsoleState())
+        private set
+
     private var lastSerial: String? = null
 
     /** Which wizard stage the screen should show; grows as later stages are added. */
     val currentStep: WizardStep
         get() = when {
             unlock.phase == UnlockPhase.WAITING || unlock.phase == UnlockPhase.AWAITING -> WizardStep.UNLOCK
+            verify.phase != VerifyPhase.IDLE -> WizardStep.VERIFY
+            flash.phase != FlashPhase.IDLE -> WizardStep.FLASH
             ui.status != ConnectStatus.CONNECTED -> WizardStep.CONNECT
-            ui.device?.isUnlocked == true -> WizardStep.BOOT_IMAGE
+            ui.device?.isUnlocked == true ->
+                if (patch.phase == PatchPhase.IDLE) WizardStep.BOOT_IMAGE else WizardStep.PATCH
             else -> WizardStep.DEVICE
         }
 
@@ -135,6 +220,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Looks for a phone already sitting in fastboot mode and connects to it if found. */
     fun scan() {
+        // Any USB event triggers a scan. Reopening the link in the middle of a write would cut it off.
+        if (flash.phase == FlashPhase.WORKING) return
         val device = usb.findFastbootDevice()
         if (device == null) {
             disconnectClient()
@@ -178,6 +265,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 lastSerial = info.serial
                 bootImage = BootImageState()
                 bootProgress = 0L
+                clearPatch()
+                flash = FlashState()
+                verify = VerifyState()
             } else {
                 bootImage = bootImage.copy(target = null)
             }
@@ -207,6 +297,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Sends the unlock command. The person then answers a prompt on the target phone itself. */
     fun startUnlock() {
         val c = client ?: return
+        if (console.running != null) return
         if (unlock.phase == UnlockPhase.WAITING) return
         unlock = unlock.copy(phase = UnlockPhase.WAITING, failure = null, reply = null, note = null)
         viewModelScope.launch {
@@ -274,7 +365,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Tries to read the partition straight from the phone. Falls back to a notice when the phone refuses. */
     fun fetchBootImage() {
         val c = client ?: return
-        if (bootImage.phase == BootPhase.WORKING) return
+        if (console.running != null) return
+        if (bootImage.phase == BootPhase.WORKING || imagesInUse()) return
+        clearPatch()
         bootProgress = 0L
         bootImage = bootImage.copy(
             phase = BootPhase.WORKING, source = BootSource.PHONE, working = "Reading from the phone",
@@ -295,6 +388,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     )
                 }
             }
+            DebugLog.add(
+                "boot image: " + when (val r = outcome.result) {
+                    is BootImageFetcher.Result.Done -> "read ${r.bytes} bytes; problems: ${outcome.report?.problems}"
+                    is BootImageFetcher.Result.Unavailable -> "not available: ${r.reason}"
+                    is BootImageFetcher.Result.Failed -> "failed: ${r.reason}"
+                }
+            )
             when (val result = outcome.result) {
                 is BootImageFetcher.Result.Done -> bootImage = bootImage.copy(
                     phase = BootPhase.DONE, target = outcome.target, working = null,
@@ -325,7 +425,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Copies a file the person picked into the app's storage and checks it against the phone's partition. */
     fun pickBootImage(uri: Uri) {
-        if (bootImage.phase == BootPhase.WORKING) return
+        if (bootImage.phase == BootPhase.WORKING || imagesInUse()) return
+        clearPatch()
         bootImage = bootImage.copy(
             phase = BootPhase.WORKING, source = BootSource.FILE, working = "Checking the file",
             file = null, report = null, notice = null, failure = null, reply = null, saveMessage = null
@@ -372,6 +473,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private companion object {
         /** Real boot images are well under this; it only stops a wrong pick (a whole firmware zip) from filling storage. */
         const val MAX_PICKED_BYTES = 256L * 1024 * 1024
+        const val CONSOLE_TIMEOUT_MS = 15_000
+        const val CONSOLE_MAX_PACKETS = 2000
     }
 
     private class PickOutcome(val file: File?, val report: BootImageCheck.Report?, val error: String?)
@@ -396,10 +499,375 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Back to choosing an image, keeping what is known about the phone's partition. */
     fun resetBootImage() {
-        if (bootImage.phase == BootPhase.WORKING) return
+        if (bootImage.phase == BootPhase.WORKING || imagesInUse()) return
+        clearPatch()
         bootProgress = 0L
         bootImage = BootImageState(target = bootImage.target)
     }
+
+    // ---- Patch step ----
+
+    fun patchHostProblem(): String? = patcher.hostProblem()
+
+    fun setPatchOptions(keepVerity: Boolean, keepForceEncrypt: Boolean) {
+        if (patch.phase == PatchPhase.WORKING) return
+        patch = patch.copy(keepVerity = keepVerity, keepForceEncrypt = keepForceEncrypt)
+    }
+
+    /**
+     * Patches the checked stock image. The target phone must be connected: the image is checked against its
+     * partition again, and whether it has a separate vbmeta partition is asked of the phone itself.
+     */
+    fun startPatch() {
+        val c = client ?: return
+        if (console.running != null) return
+        val stock = bootImage.file ?: return
+        val checked = bootImage.report ?: return
+        if (!checked.usable || bootImage.phase != BootPhase.DONE || imagesInUse()) return
+
+        val serial = ui.device?.serial
+        val options = PatchState(keepVerity = patch.keepVerity, keepForceEncrypt = patch.keepForceEncrypt)
+        patch = options.copy(phase = PatchPhase.WORKING, line = "Checking the image against the phone")
+
+        viewModelScope.launch {
+            val outcome = withContext(Dispatchers.IO) {
+                try {
+                    val target = BootImageFetcher.detectTarget(c)
+                    // Without a size the phone has not really answered, so nothing can be trusted.
+                    if (target.size == null) {
+                        return@withContext options.failed(
+                            "The phone did not report its ${target.partition} partition. Reconnect the cable and try again."
+                        )
+                    }
+                    val report = BootImageCheck.inspect(stock, target)
+                    if (!report.usable) return@withContext options.failed(report.problems.joinToString("\n"))
+                    if (report.sha256 != checked.sha256) {
+                        return@withContext options.failed("The image changed after it was checked. Choose it again.")
+                    }
+
+                    // Only a phone with no vbmeta partition needs the flag patched inside the boot image.
+                    val hasVbmeta = listOf("vbmeta", "vbmeta_a").any {
+                        BootImageFetcher.parseSize(c.getVar("partition-size:$it")) != null
+                    }
+                    val out = File(bootDir(), "patched_${target.partition}.img")
+                    val result = patcher.patch(
+                        stock,
+                        BootPatcher.Options(options.keepVerity, options.keepForceEncrypt, !hasVbmeta),
+                        out
+                    ) { line ->
+                        if (line.isNotBlank()) viewModelScope.launch {
+                            if (patch.phase == PatchPhase.WORKING) patch = patch.copy(line = line)
+                        }
+                    }
+                    when (result) {
+                        is BootPatcher.Result.Failed -> options.failed(result.reason, result.log)
+                        is BootPatcher.Result.Done -> {
+                            val size = result.output.length()
+                            if (size > target.size) {
+                                result.output.delete()
+                                options.failed("The patched image is larger than the ${target.partition} partition.", result.log)
+                            } else {
+                                options.copy(
+                                    phase = PatchPhase.DONE,
+                                    output = result.output,
+                                    partition = target.partition,
+                                    sha256 = BootImageCheck.inspect(result.output, target).sha256,
+                                    warning = if (result.alreadyPatched) {
+                                        "The image you started from was already patched, so it is not a stock image. " +
+                                            "Keep an untouched copy from the phone's firmware for recovery."
+                                    } else null,
+                                    log = result.log
+                                )
+                            }
+                        }
+                    }
+                } catch (e: Exception) {
+                    options.failed("Patching failed: ${e.message ?: e.javaClass.simpleName}")
+                }
+            }
+            // A different phone may have been plugged in while this ran; its result must be thrown away.
+            DebugLog.add("patch: ${outcome.phase} ${outcome.failure.orEmpty()}")
+            outcome.log?.let { DebugLog.add(it) }
+            // lastSerial survives an unplugged cable, so only a different phone discards the result.
+            if (lastSerial == serial) {
+                patch = outcome
+            } else {
+                outcome.output?.delete()
+                patch = PatchState()
+            }
+        }
+    }
+
+    private fun PatchState.failed(reason: String, log: String? = null) =
+        copy(phase = PatchPhase.FAILED, failure = reason, log = log)
+
+    fun savePatchedCopy(uri: Uri) {
+        val file = patch.output ?: return
+        viewModelScope.launch {
+            val message = withContext(Dispatchers.IO) {
+                try {
+                    val sink = getApplication<Application>().contentResolver.openOutputStream(uri)
+                        ?: throw IOException("The destination could not be opened")
+                    sink.use { out -> file.inputStream().use { it.copyTo(out) } }
+                    "Copy saved."
+                } catch (e: Exception) {
+                    "Could not save the copy: ${e.message ?: e.javaClass.simpleName}"
+                }
+            }
+            patch = patch.copy(saveMessage = message)
+        }
+    }
+
+    /** A patched image belongs to one stock image and one phone; it goes when either does. */
+    private fun clearPatch() {
+        if (imagesInUse()) return
+        patch.output?.delete()
+        patch = PatchState()
+        flash = FlashState()
+        verify = VerifyState()
+    }
+
+    private fun imagesInUse(): Boolean =
+        patch.phase == PatchPhase.WORKING || flash.phase == FlashPhase.WORKING
+
+    // ---- Flash step ----
+
+    /** Writes the patched image, or the stock one to undo it. The screen asks for confirmation first. */
+    fun startFlash(kind: FlashKind) {
+        val c = client ?: return
+        if (console.running != null) return
+        if (imagesInUse() || bootImage.phase != BootPhase.DONE || ui.status != ConnectStatus.CONNECTED) return
+
+        val image: File
+        val partition: String
+        val sha: String
+        if (kind == FlashKind.PATCHED) {
+            image = patch.output ?: return
+            partition = patch.partition ?: return
+            sha = patch.sha256 ?: return
+        } else {
+            val report = bootImage.report?.takeIf { it.usable } ?: return
+            image = bootImage.file ?: return
+            partition = bootImage.target?.partition ?: return
+            sha = report.sha256
+        }
+
+        flashSent = 0L
+        verify = VerifyState()
+        flash = FlashState(phase = FlashPhase.WORKING, kind = kind, stage = "Starting", total = image.length())
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                var sent = 0L
+                Flasher.flash(
+                    c, image, partition, sha,
+                    onStage = { stage -> viewModelScope.launch {
+                        if (flash.phase == FlashPhase.WORKING) flash = flash.copy(stage = stage)
+                    } },
+                    onBytes = { n -> sent += n; flashSent = sent }
+                )
+            }
+            DebugLog.add(
+                "flash $kind $partition: " + when (result) {
+                    is Flasher.Result.Done -> "done"
+                    is Flasher.Result.Failed -> "failed: ${result.reason}"
+                }
+            )
+            when (result) {
+                is Flasher.Result.Done -> flash = flash.copy(phase = FlashPhase.DONE, stage = null)
+                is Flasher.Result.Failed -> {
+                    flash = flash.copy(
+                        phase = FlashPhase.FAILED, stage = null, failure = result.reason,
+                        reply = result.reply, partlyWritten = result.mayBePartlyWritten
+                    )
+                    // The link may be out of step after a broken transfer; open it afresh.
+                    scan()
+                }
+            }
+        }
+    }
+
+    fun rebootTarget() {
+        val c = client ?: return
+        if (flash.phase == FlashPhase.WORKING) return
+        viewModelScope.launch {
+            val reply = withContext(Dispatchers.IO) {
+                try {
+                    c.sendCommand("reboot")
+                } catch (e: Exception) {
+                    FastbootClient.Response(false, "USB error: ${e.message}", emptyList())
+                }
+            }
+            flash = flash.copy(
+                rebootMessage = if (reply.okay) {
+                    "The phone is restarting. The first start can take a few minutes."
+                } else {
+                    "The phone did not confirm the restart. Restart it from its own screen."
+                }
+            )
+        }
+    }
+
+    fun resetFlash() {
+        if (flash.phase == FlashPhase.WORKING) return
+        flashSent = 0L
+        flash = FlashState()
+    }
+
+    // ---- Reboot & verify step ----
+
+    /** Looks for the booted phone over USB debugging and asks it whether root works. */
+    fun verifyRoot() {
+        if (verify.phase == VerifyPhase.WORKING || flash.phase == FlashPhase.WORKING || console.running != null) return
+        val device = usb.findAdbDevice()
+        if (device == null) {
+            verify = VerifyState(
+                phase = VerifyPhase.FAILED,
+                failure = "No phone with USB debugging was found. Check that it has started fully, " +
+                    "USB debugging is on, and the cable is connected."
+            )
+            return
+        }
+        verify = VerifyState(phase = VerifyPhase.WORKING, line = "Connecting")
+        if (usb.hasPermission(device)) {
+            runRootCheck(device)
+        } else {
+            usb.requestPermission(device) { granted ->
+                if (granted) runRootCheck(device)
+                else verify = VerifyState(phase = VerifyPhase.FAILED, failure = "USB permission was not granted")
+            }
+        }
+    }
+
+    private fun runRootCheck(device: android.hardware.usb.UsbDevice) {
+        val expected = lastSerial
+        viewModelScope.launch {
+            verify = withContext(Dispatchers.IO) {
+                try {
+                    val transport = usb.openAdb(device) ?: throw IOException("Could not open the debugging interface")
+                    try {
+                        val adb = AdbClient(transport, AdbKey.loadOrCreate(getApplication<Application>().filesDir))
+                        adb.connect {
+                            viewModelScope.launch {
+                                if (verify.phase == VerifyPhase.WORKING) {
+                                    verify = verify.copy(line = "Allow USB debugging on the target phone's screen")
+                                }
+                            }
+                        }
+                        viewModelScope.launch {
+                            if (verify.phase == VerifyPhase.WORKING) {
+                                verify = verify.copy(line = "Checking root. Answer any prompt on the target phone.")
+                            }
+                        }
+                        val report = RootCheck.run(adb)
+                        val same = if (expected != null && report.serial != null) expected == report.serial else null
+                        VerifyState(phase = VerifyPhase.DONE, report = report, samePhone = same)
+                    } finally {
+                        transport.close()
+                    }
+                } catch (e: Exception) {
+                    VerifyState(phase = VerifyPhase.FAILED, failure = e.message ?: e.javaClass.simpleName)
+                }
+            }
+            DebugLog.add("root check: ${verify.report?.outcome ?: verify.failure}")
+        }
+    }
+
+    // ---- Console ----
+
+    /** Why commands cannot run right now, or null when they can. */
+    fun consoleBlocked(): String? = when {
+        flash.phase == FlashPhase.WORKING -> "Flashing is running. Commands are paused until it ends."
+        patch.phase == PatchPhase.WORKING -> "Patching is running. Commands are paused until it ends."
+        bootImage.phase == BootPhase.WORKING -> "The boot image step is busy. Commands are paused until it ends."
+        unlock.phase == UnlockPhase.WAITING -> "Unlock is waiting for the phone. Commands are paused."
+        verify.phase == VerifyPhase.WORKING -> "The root check is running. Commands are paused until it ends."
+        else -> null
+    }
+
+    fun runConsole(command: ConsoleCommand) {
+        if (console.running != null || consoleBlocked() != null) return
+        when (command.link) {
+            ConsoleCommand.Link.FASTBOOT -> runFastbootCommand(command)
+            ConsoleCommand.Link.ADB -> runAdbCommand(command)
+        }
+    }
+
+    private fun runFastbootCommand(command: ConsoleCommand) {
+        val c = client ?: return
+        console = ConsoleState(running = command.title)
+        viewModelScope.launch {
+            console = withContext(Dispatchers.IO) {
+                try {
+                    // "All variables" answers with one line per variable, far more than other commands.
+                    val reply = c.sendCommand(command.command, CONSOLE_TIMEOUT_MS, CONSOLE_MAX_PACKETS)
+                    val text = (reply.info + reply.message).filter { it.isNotBlank() }
+                        .joinToString("\n")
+                    finished(command, text.ifBlank { if (reply.okay) "OKAY" else "FAIL" }, reply.okay)
+                } catch (e: Exception) {
+                    finished(command, "USB error: ${e.message ?: e.javaClass.simpleName}", false)
+                }
+            }
+        }
+    }
+
+    private fun runAdbCommand(command: ConsoleCommand) {
+        val device = usb.findAdbDevice()
+        if (device == null) {
+            console = finished(command, "No phone with USB debugging was found.", false)
+            return
+        }
+        console = ConsoleState(running = command.title)
+        val start = {
+            viewModelScope.launch {
+                console = withContext(Dispatchers.IO) { adbResult(device, command) }
+            }
+            Unit
+        }
+        if (usb.hasPermission(device)) {
+            start()
+        } else {
+            usb.requestPermission(device) { granted ->
+                if (granted) start() else console = finished(command, "USB permission was not granted", false)
+            }
+        }
+    }
+
+    private fun adbResult(device: android.hardware.usb.UsbDevice, command: ConsoleCommand): ConsoleState {
+        var connected = false
+        return try {
+            val transport = usb.openAdb(device) ?: throw IOException("Could not open the debugging interface")
+            try {
+                val adb = AdbClient(transport, AdbKey.loadOrCreate(getApplication<Application>().filesDir))
+                adb.connect {
+                    viewModelScope.launch {
+                        if (console.running != null) {
+                            console = console.copy(note = "Allow USB debugging on the target phone's screen")
+                        }
+                    }
+                }
+                connected = true
+                DebugLog.add("adb > ${command.command}")
+                val output = adb.shell(command.command).trim()
+                DebugLog.add("adb < $output")
+                finished(command, output, true)
+            } finally {
+                transport.close()
+            }
+        } catch (e: Exception) {
+            if (connected && command.restarts) {
+                // A restarting phone often drops the link before it can close the shell.
+                DebugLog.add("adb: connection closed after restart request")
+                finished(command, "Restart requested. The connection closed before a reply, which can happen on restart.", true)
+            } else {
+                val reason = e.message ?: e.javaClass.simpleName
+                DebugLog.add("adb error: $reason")
+                finished(command, reason, false)
+            }
+        }
+    }
+
+    private fun finished(command: ConsoleCommand, output: String, ok: Boolean) =
+        ConsoleState(resultTitle = command.title, output = output, ok = ok)
 
     private fun disconnectClient() {
         client?.close()

@@ -3,6 +3,8 @@ package com.rootindex.app.data.usb
 import android.hardware.usb.UsbDeviceConnection
 import android.hardware.usb.UsbEndpoint
 import android.hardware.usb.UsbInterface
+import com.rootindex.app.data.log.DebugLog
+import java.io.File
 import java.io.OutputStream
 
 /**
@@ -16,9 +18,8 @@ import java.io.OutputStream
  *   INFO<text>  - a line to show the user; more packets follow
  *   DATA<hex8>  - a data phase of <hex8> (8 hex digits) bytes is about to follow
  *
- * [sendCommand] handles the plain request/response exchange (getvar, unlock). [download] handles the
- * one data direction that flows phone to host (`fetch`): DATA<hex8>, then that many raw bytes, then OKAY.
- * Sending data to the phone (flashing) is a separate, later step.
+ * [sendCommand] handles the plain request/response exchange (getvar, unlock, flash, reboot). [download]
+ * moves data phone to host (`fetch`) and [upload] host to phone: DATA<hex8>, the raw bytes, then OKAY.
  */
 class FastbootClient internal constructor(
     private val connection: UsbDeviceConnection,
@@ -43,10 +44,23 @@ class FastbootClient internal constructor(
      * Synchronized because the device handles one command at a time.
      */
     @Synchronized
-    fun sendCommand(command: String, readTimeoutMs: Int = TIMEOUT_MS): Response {
+    fun sendCommand(command: String, readTimeoutMs: Int = TIMEOUT_MS, maxPackets: Int = MAX_PACKETS): Response {
+        DebugLog.add("fastboot > $command")
         val info = mutableListOf<String>()
-        if (!writeCommand(command)) return Response(false, "USB write failed", info)
-        return readFinal(info, readTimeoutMs)
+        val reply = if (!writeCommand(command)) {
+            Response(false, "USB write failed", info)
+        } else {
+            readFinal(info, readTimeoutMs, maxPackets)
+        }
+        // A serial number comes back as a bare value, so the question decides whether the answer is private.
+        record(reply, private = command.contains("serialno"))
+        return reply
+    }
+
+    private fun record(reply: Response, private: Boolean = false) {
+        reply.info.forEach { DebugLog.add("fastboot < INFO $it") }
+        val message = if (private && reply.okay) "(hidden)" else reply.message
+        DebugLog.add("fastboot < ${if (reply.okay) "OKAY" else "FAIL"} $message")
     }
 
     /**
@@ -58,6 +72,16 @@ class FastbootClient internal constructor(
      */
     @Synchronized
     fun download(command: String, out: OutputStream, onBytes: (Int) -> Unit = {}): Response {
+        // One image takes many of these, so only failures are logged.
+        val reply = receiveData(command, out, onBytes)
+        if (!reply.okay) {
+            DebugLog.add("fastboot > $command")
+            record(reply)
+        }
+        return reply
+    }
+
+    private fun receiveData(command: String, out: OutputStream, onBytes: (Int) -> Unit): Response {
         val info = mutableListOf<String>()
         if (!writeCommand(command)) return Response(false, "USB write failed", info)
 
@@ -101,15 +125,74 @@ class FastbootClient internal constructor(
         return readFinal(info, TIMEOUT_MS)
     }
 
+    /**
+     * Sends [file] to the phone's download buffer: `download:<hex8>`, the phone answers DATA<hex8>, the raw
+     * bytes follow, then OKAY. This only fills the buffer; nothing is written until a `flash:` command.
+     * Blocking; call from a background thread.
+     */
+    @Synchronized
+    fun upload(file: File, onBytes: (Int) -> Unit = {}): Response {
+        DebugLog.add("fastboot > download (${file.length()} bytes)")
+        val reply = sendData(file, onBytes)
+        record(reply)
+        return reply
+    }
+
+    private fun sendData(file: File, onBytes: (Int) -> Unit): Response {
+        val length = file.length()
+        if (length <= 0 || length > 0xFFFFFFFFL) return Response(false, "The file size cannot be sent", emptyList())
+        val command = "download:" + java.lang.Long.toHexString(length).padStart(8, '0')
+        if (!writeCommand(command)) return Response(false, "USB write failed", emptyList())
+
+        val info = mutableListOf<String>()
+        val ready = readData(info) ?: return Response(false, "No response from device", info)
+        if (!ready.first) return Response(false, ready.second, info)
+        if (ready.second.trim().toLongOrNull(16) != length) {
+            return Response(false, "The phone asked for a different amount of data", info)
+        }
+
+        file.inputStream().use { input ->
+            val chunk = ByteArray(DATA_CHUNK)
+            var remaining = length
+            while (remaining > 0) {
+                val n = input.read(chunk, 0, minOf(remaining, DATA_CHUNK.toLong()).toInt())
+                if (n <= 0) return Response(false, "The file ended early", info)
+                val sent = connection.bulkTransfer(epOut, chunk, n, DATA_TIMEOUT_MS)
+                if (sent != n) return Response(false, "USB write failed with $remaining bytes still to send", info)
+                remaining -= n
+                onBytes(n)
+            }
+        }
+        return readFinal(info, FINISH_TIMEOUT_MS)
+    }
+
+    /** Waits for DATA. Returns (true, length text), (false, reason), or null when nothing arrived. */
+    private fun readData(info: MutableList<String>): Pair<Boolean, String>? {
+        val buf = ByteArray(RESPONSE_BUFFER_SIZE)
+        repeat(MAX_PACKETS) {
+            val read = connection.bulkTransfer(epIn, buf, buf.size, TIMEOUT_MS)
+            if (read < 4) return null
+            val tag = String(buf, 0, 4, Charsets.US_ASCII)
+            val rest = String(buf, 4, read - 4, Charsets.US_ASCII).trimEnd('\u0000')
+            when (tag) {
+                "INFO" -> info += rest
+                "DATA" -> return true to rest
+                "FAIL" -> return false to rest
+                else -> return false to "Unexpected response: $tag$rest"
+            }
+        }
+        return null
+    }
+
     private fun writeCommand(command: String): Boolean {
         val cmdBytes = command.toByteArray(Charsets.US_ASCII)
         return connection.bulkTransfer(epOut, cmdBytes, cmdBytes.size, TIMEOUT_MS) >= 0
     }
 
     /** Reads packets until a final OKAY/FAIL arrives (collecting INFO lines on the way) or we give up. */
-    private fun readFinal(info: MutableList<String>, readTimeoutMs: Int): Response {
+    private fun readFinal(info: MutableList<String>, readTimeoutMs: Int, maxPackets: Int = MAX_PACKETS): Response {
         val buf = ByteArray(RESPONSE_BUFFER_SIZE)
-        repeat(MAX_PACKETS) {
+        repeat(maxPackets) {
             val read = connection.bulkTransfer(epIn, buf, buf.size, readTimeoutMs)
             if (read < 4) return Response(false, "No response from device", info)
             val header = String(buf, 0, 4, Charsets.US_ASCII)
@@ -143,5 +226,6 @@ class FastbootClient internal constructor(
         private const val DATA_CHUNK = 16 * 1024
         private const val DATA_TIMEOUT_MS = 15_000
         private const val MAX_EMPTY_READS = 20
+        private const val FINISH_TIMEOUT_MS = 30_000
     }
 }

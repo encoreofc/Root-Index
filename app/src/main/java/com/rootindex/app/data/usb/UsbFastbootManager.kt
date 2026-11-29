@@ -20,6 +20,8 @@ import androidx.core.content.ContextCompat
 private const val FASTBOOT_CLASS = 0xFF
 private const val FASTBOOT_SUBCLASS = 0x42
 private const val FASTBOOT_PROTOCOL = 0x03
+/** ADB uses the same class and subclass as fastboot, with its own protocol number. */
+private const val ADB_PROTOCOL = 0x01
 
 private const val ACTION_USB_PERMISSION = "com.rootindex.app.USB_PERMISSION"
 
@@ -90,6 +92,35 @@ class UsbFastbootManager(private val context: Context) {
             return null
         }
         return FastbootClient(connection, intf, epIn, epOut)
+    }
+
+    /** The attached device exposing the USB debugging (ADB) interface, if any. */
+    fun findAdbDevice(): UsbDevice? =
+        usbManager.deviceList.values.firstOrNull { adbInterfaceOf(it) != null }
+
+    private fun adbInterfaceOf(device: UsbDevice): UsbInterface? =
+        (0 until device.interfaceCount)
+            .map { device.getInterface(it) }
+            .firstOrNull {
+                it.interfaceClass == FASTBOOT_CLASS &&
+                    it.interfaceSubclass == FASTBOOT_SUBCLASS &&
+                    it.interfaceProtocol == ADB_PROTOCOL
+            }
+
+    /** Claims the ADB interface of a booted phone, or null if that failed. */
+    fun openAdb(device: UsbDevice): UsbAdbTransport? {
+        val intf = adbInterfaceOf(device) ?: return null
+        val connection = usbManager.openDevice(device) ?: return null
+        val endpoints = (0 until intf.endpointCount)
+            .map { intf.getEndpoint(it) }
+            .filter { it.type == UsbConstants.USB_ENDPOINT_XFER_BULK }
+        val epIn = endpoints.firstOrNull { it.direction == UsbConstants.USB_DIR_IN }
+        val epOut = endpoints.firstOrNull { it.direction == UsbConstants.USB_DIR_OUT }
+        if (epIn == null || epOut == null || !connection.claimInterface(intf, true)) {
+            connection.close()
+            return null
+        }
+        return UsbAdbTransport(connection, intf, epIn, epOut)
     }
 
     /** Registers for cable attach/detach so the UI can react live. Call [unregister] when done. */

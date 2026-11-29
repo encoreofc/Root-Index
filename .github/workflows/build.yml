@@ -20,8 +20,20 @@ jobs:
         with:
           gradle-version: 8.10.2
 
+      - name: Fetch patch files
+        run: bash scripts/fetch-patch-files.sh
+
       - name: Build debug APK
         run: gradle assembleDebug --no-daemon --stacktrace
+
+      - name: Check patch files inside the APK
+        run: |
+          unzip -p app/build/outputs/apk/debug/*.apk lib/arm64-v8a/libbootimg.so \
+            | cmp - app/src/main/jniLibs/arm64-v8a/libbootimg.so
+          for f in magiskinit magisk init-ld boot_patch.sh util_functions.sh; do
+            unzip -p app/build/outputs/apk/debug/*.apk "assets/patch/$f" \
+              | cmp - "app/src/main/assets/patch/$f"
+          done
 
       - uses: actions/upload-artifact@v4
         with:

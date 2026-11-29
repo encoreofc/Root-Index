@@ -4,15 +4,39 @@ Unlock the bootloader and root a phone from a second Android phone and a USB cab
 
 ## Status
 
-Steps 1-4 of the wizard: connect over USB, read the device (product, serial, bootloader version, lock state), unlock the bootloader, get the stock boot image.
-Next: patch, flash, verify.
+All seven wizard steps are in place: connect over USB, read the device, unlock the bootloader, get the stock boot image, patch it, flash it, restart and verify root.
+**Not yet tested on a real phone.**
 
 ### Boot image step
 
 The app first works out which partition needs patching (`init_boot` on phones that have one, otherwise `boot`). It then tries to read that partition straight from the phone with the fastboot `fetch` command. Many bootloaders only allow `fetch` for `vendor_boot`, so when the phone declines, the app asks for the stock image file instead.
 Either way the image is checked before it is accepted: Android boot image header, header version, size against the phone's partition, and boot versus init_boot. The Android version and patch level found inside the image are shown so they can be compared with the phone's firmware.
 
+### Patch step
+
+The checked image is patched on the host phone; nothing is written to the target. Both host and target must be arm64. See `NOTICE.md` for the third-party patch files.
+
+### Flash step
+
+Only `boot` / `init_boot` can be written. Right before writing, the app re-checks the lock state, the active slot, the partition size and the file's hash. The stock image can be written back from the same screen: keep a saved copy of it. If the app was closed, pick that copy again in the Boot image step.
+
+### Reboot & verify step
+
+On the started target phone:
+
+1. Install the root manager app that matches the patch files: the Magisk app, version v31.1, from the release page linked in `NOTICE.md`. Open it and finish any setup it asks for.
+2. Turn on Developer options and USB debugging, connect the cable and allow debugging.
+3. Press "Check root" and allow the root request for Shell on the target phone.
+
+Per-app Allow/Deny and the root log are handled by that manager app on the target phone.
+
+### Console
+
+Read and restart commands for both fastboot mode and a started phone, as buttons, plus a raw log of what went over the cable. Serial numbers and unlock tokens are hidden in the log. Locking, erasing and formatting are left out on purpose.
+
 ## Build
+
+The patch files are not committed. Fetch them before a local build with `bash scripts/fetch-patch-files.sh`.
 
 1. Push everything to the `main` branch of the GitHub repo.
 2. Actions tab -> "Build APK" -> download the `RootIndex-debug` artifact.

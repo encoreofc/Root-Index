@@ -28,7 +28,8 @@ fun ConnectScreen(
     vm: MainViewModel,
     onAbout: () -> Unit,
     onUnlock: () -> Unit = {},
-    onBootImage: () -> Unit = {}
+    onBootImage: () -> Unit = {},
+    onConsole: () -> Unit = {}
 ) {
     val ui = vm.ui
     Column(
@@ -62,6 +63,7 @@ fun ConnectScreen(
         }
 
         GhostButton("Scan again") { vm.scan() }
+        GhostButton("Console and log") { onConsole() }
         GhostButton("About Root Index  ·  v${BuildConfig.VERSION_NAME}") { onAbout() }
     }
 }

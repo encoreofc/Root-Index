@@ -40,6 +40,15 @@ android {
     }
     kotlinOptions { jvmTarget = "17" }
 
+    packaging {
+        jniLibs {
+            // Extract native libraries at install time so they can be executed.
+            useLegacyPackaging = true
+            // Ship the prebuilt binary byte-for-byte.
+            keepDebugSymbols += "**/libbootimg.so"
+        }
+    }
+
     buildFeatures {
         compose = true
         buildConfig = true

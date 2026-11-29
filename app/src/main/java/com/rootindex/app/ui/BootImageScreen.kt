@@ -33,7 +33,7 @@ import com.rootindex.app.data.usb.BootImageFetcher
 import java.util.Locale
 
 @Composable
-fun BootImageScreen(vm: MainViewModel, onBack: () -> Unit) {
+fun BootImageScreen(vm: MainViewModel, onBack: () -> Unit, onNext: () -> Unit) {
     val ui = vm.ui
     val boot = vm.bootImage
     val connected = ui.status == ConnectStatus.CONNECTED
@@ -93,6 +93,9 @@ fun BootImageScreen(vm: MainViewModel, onBack: () -> Unit) {
                 if (report != null) {
                     if (report.usable) ReadyCard() else ProblemCard("This image cannot be used", report.problems, null)
                     SummaryPanel(boot, report)
+                    if (report.usable) {
+                        PrimaryButton("Continue to patch", I.Chip) { onNext() }
+                    }
                     if (report.warnings.isNotEmpty()) {
                         Panel {
                             report.warnings.forEachIndexed { i, w ->
@@ -200,13 +203,13 @@ private fun ReadyCard() {
         Column(Modifier.fillMaxWidth().padding(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             IconBadge(I.Check, tint = C.ok)
             Text("Boot image ready", style = T.h2)
-            Text("The file looks like the right image for this phone. Patching comes next.", style = T.small)
+            Text("The file passed the checks. Continue to patch it.", style = T.small)
         }
     }
 }
 
 @Composable
-private fun ProblemCard(title: String, problems: List<String>, reply: String?) {
+internal fun ProblemCard(title: String, problems: List<String>, reply: String?) {
     Panel(tint = C.bad) {
         Column(Modifier.fillMaxWidth().padding(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             IconBadge(I.Close, tint = C.bad)
@@ -231,7 +234,7 @@ private fun NoticeCard(reason: String, reply: String?) {
 }
 
 @Composable
-private fun InfoLine(icon: ImageVector, text: String) {
+internal fun InfoLine(icon: ImageVector, text: String) {
     Row(Modifier.fillMaxWidth().padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
         IconBadge(icon)
         Spacer(Modifier.width(16.dp))

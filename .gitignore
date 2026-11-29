@@ -6,3 +6,7 @@ local.properties
 captures/
 .externalNativeBuild/
 .cxx/
+
+# Fetched at build time
+app/src/main/jniLibs/
+app/src/main/assets/patch/

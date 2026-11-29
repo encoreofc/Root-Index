@@ -12,7 +12,7 @@ import java.io.FileOutputStream
  */
 object BootImageFetcher {
 
-    /** Which partition Magisk-style patching has to touch. Newer phones keep the ramdisk in `init_boot`. */
+    /** Which partition patching has to touch. Newer phones keep the ramdisk in `init_boot`. */
     enum class Kind { BOOT, INIT_BOOT }
 
     /**
