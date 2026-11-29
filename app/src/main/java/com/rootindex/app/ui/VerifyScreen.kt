@@ -59,7 +59,7 @@ fun VerifyScreen(vm: MainViewModel, onBack: () -> Unit, onDone: () -> Unit) {
                 Hairline()
                 InfoLine(I.Chip, "Install Root Index on the target phone with the button below and open it there. It is the root manager, so no other app is needed.")
                 Hairline()
-                InfoLine(I.Check, "No pop-up asks for root. In Root Index on the target phone, open Settings, then Superuser, and switch on Shell.")
+                InfoLine(I.Check, "In Root Index on the target phone, open Settings, then Superuser. Tap Finish setup and restart. Then, on the same screen, switch on Shell: no pop-up asks for root.")
             }
 
             ManagerPanel(vm.manager)

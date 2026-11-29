@@ -31,10 +31,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.rootindex.app.data.local.LocalRoot
+import com.rootindex.app.data.su.MagiskSetup
 import com.rootindex.app.data.su.SuPolicies
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 
 /**
  * Chooses which apps may use root on THIS phone.
@@ -55,6 +58,9 @@ fun SuperuserScreen(onBack: () -> Unit) {
     var busyUid by remember { mutableStateOf<Int?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
     var confirm by remember { mutableStateOf<AppEntry?>(null) }
+    var setupBusy by remember { mutableStateOf(false) }
+    var setupMessage by remember { mutableStateOf<String?>(null) }
+    var confirmRestart by remember { mutableStateOf(false) }
 
     fun reload() {
         scope.launch { state = loadState(context) }
@@ -69,6 +75,25 @@ fun SuperuserScreen(onBack: () -> Unit) {
             if (result is SuPolicies.WriteResult.Failed) message = result.reason
             state = loadState(context)
             busyUid = null
+        }
+    }
+
+    fun finishSetup() {
+        if (setupBusy) return
+        setupBusy = true
+        setupMessage = null
+        scope.launch {
+            val result = withContext(Dispatchers.IO) { installSetup(context) }
+            if (result is MagiskSetup.Result.Failed) setupMessage = result.reason
+            state = loadState(context)
+            setupBusy = false
+        }
+    }
+
+    fun restart() {
+        scope.launch {
+            val accepted = withContext(Dispatchers.IO) { LocalRoot.reboot() }
+            if (!accepted) setupMessage = "The phone did not accept the restart. Restart it by hand."
         }
     }
 
@@ -111,6 +136,14 @@ fun SuperuserScreen(onBack: () -> Unit) {
             }
 
             is SuState.Ready -> {
+                SetupPanel(
+                    status = s.setup,
+                    busy = setupBusy,
+                    message = setupMessage,
+                    onFinish = { finishSetup() },
+                    onRestart = { confirmRestart = true },
+                    onRetry = { reload() }
+                )
                 OutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
@@ -163,6 +196,21 @@ fun SuperuserScreen(onBack: () -> Unit) {
         }
     }
 
+    if (confirmRestart) {
+        AlertDialog(
+            onDismissRequest = { confirmRestart = false },
+            title = { Text("Restart this phone now?") },
+            text = { Text("Save anything open in other apps first.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmRestart = false
+                    restart()
+                }) { Text("Restart") }
+            },
+            dismissButton = { TextButton(onClick = { confirmRestart = false }) { Text("Cancel") } }
+        )
+    }
+
     val pending = confirm
     if (pending != null) {
         AlertDialog(
@@ -184,6 +232,50 @@ fun SuperuserScreen(onBack: () -> Unit) {
         )
     }
 }
+
+/** What is still missing before other apps can use root. Draws nothing once everything is in place. */
+@Composable
+private fun SetupPanel(
+    status: MagiskSetup.Status,
+    busy: Boolean,
+    message: String?,
+    onFinish: () -> Unit,
+    onRestart: () -> Unit,
+    onRetry: () -> Unit
+) {
+    if (status == MagiskSetup.Status.READY) return
+    val (title, body) = when (status) {
+        MagiskSetup.Status.NEEDED ->
+            "Setup is not finished" to "Other apps cannot use root until a few helper files are added. Finish setup, then restart."
+        MagiskSetup.Status.RESTART_NEEDED ->
+            "Restart to finish" to "The files are in place. They take effect after a restart. If you already restarted and still see this, root started in safe mode or could not add su."
+        MagiskSetup.Status.UNSUPPORTED ->
+            "Setup is not offered" to "The root on this phone was not made by this build of Root Index, so its files are left alone."
+        else -> "Could not check setup" to "The root service did not answer."
+    }
+    Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Panel(tint = C.mixed) {
+            Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(title, style = T.h2)
+                Text(body, style = T.small)
+                if (message != null) Text(message, style = T.mono)
+            }
+        }
+        when (status) {
+            MagiskSetup.Status.NEEDED -> PrimaryButton("Finish setup", I.Check, busy = busy) { onFinish() }
+            MagiskSetup.Status.RESTART_NEEDED -> GhostButton("Restart phone") { onRestart() }
+            MagiskSetup.Status.UNKNOWN -> GhostButton("Check again") { onRetry() }
+            else -> Unit
+        }
+    }
+}
+
+private fun installSetup(context: Context): MagiskSetup.Result =
+    MagiskSetup.install(File(context.cacheDir, "magisk-setup")) { name ->
+        // magiskboot is the one file packaged as a native library (see BootPatcher.kt).
+        if (name == "magiskboot") File(context.applicationInfo.nativeLibraryDir, "libbootimg.so").inputStream()
+        else context.assets.open("patch/$name")
+    }
 
 @Composable
 private fun AppRow(row: AppEntry, busy: Boolean, onToggle: (Boolean) -> Unit) {
@@ -217,7 +309,7 @@ private data class AppEntry(
 private sealed interface SuState {
     data object Loading : SuState
     data class Unavailable(val detail: String?) : SuState
-    data class Ready(val rows: List<AppEntry>) : SuState
+    data class Ready(val rows: List<AppEntry>, val setup: MagiskSetup.Status) : SuState
 }
 
 private suspend fun loadState(context: Context): SuState = withContext(Dispatchers.IO) {
@@ -227,7 +319,8 @@ private suspend fun loadState(context: Context): SuState = withContext(Dispatche
         }
         when (val result = SuPolicies.list()) {
             is SuPolicies.ListResult.Failed -> SuState.Unavailable(result.reason)
-            is SuPolicies.ListResult.Ok -> SuState.Ready(buildRows(context, result.policies))
+            is SuPolicies.ListResult.Ok ->
+                SuState.Ready(buildRows(context, result.policies), MagiskSetup.status())
         }
     } catch (e: Exception) {
         SuState.Unavailable(e.message ?: e.javaClass.simpleName)

@@ -28,6 +28,14 @@ set -euo pipefail
 
 MAGISK_REF="v31.1" # pin a tag so a future Magisk change can't silently alter this build
 PACKAGE_NAME="com.rootindex.app" # must match app/build.gradle.kts applicationId
+# The daemon reports this name. data/su/MagiskSetup.kt looks for the "-rootindex" ending before it
+# touches /data/adb/magisk, so it never overwrites another root solution's files.
+VERSION_NAME="31.1-rootindex"
+VERSION_CODE=31100 # must match magisk.versionCode in Magisk's own app/gradle.properties
+
+# The same busybox build Magisk's own app bundles (app/build-logic/.../Setup.kt in MAGISK_REF).
+BUSYBOX_URL="https://github.com/topjohnwu/magisk-files/releases/download/files/busybox-1.36.1.1.zip"
+BUSYBOX_SHA256="b4d0551feabaf314e53c79316c980e8f66432e9fb91a69dbbf10a93564b40951"
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 ASSETS="$ROOT/app/src/main/assets/patch"
@@ -53,7 +61,9 @@ sed -i "s/com\\.topjohnwu\\.magisk/$PACKAGE_NAME/" "$CONSTS"
 grep -q "$PACKAGE_NAME" "$CONSTS"
 
 echo "== Writing config.prop (signs with Root Index's own debug.keystore) =="
+grep -qx "magisk.versionCode=$VERSION_CODE" app/gradle.properties
 cat > config.prop <<EOF
+version=$VERSION_NAME
 abiList=arm64-v8a
 keyStore=$KEYSTORE
 keyStorePass=android
@@ -85,7 +95,7 @@ if ! bp -v ndk; then
 fi
 
 echo "== Building native binaries, release mode, arm64 only =="
-if ! bp -vr native magisk magiskinit magiskboot; then
+if ! bp -vr native magisk magiskinit magiskboot magiskpolicy; then
   echo "!! Native build failed. Details to help find out why:"
   echo "--- native action help"; bp native -h 2>&1 | head -30
   echo "--- config.prop (passwords hidden)"; sed 's/Pass=.*/Pass=***/' config.prop
@@ -101,7 +111,7 @@ python3 "$ROOT/scripts/apk_trust.py" export native/out/generated/flags.rs "$ROOT
 
 OUT="native/out/arm64-v8a"
 # init-ld is built as a shared library, so on disk it is called libinit-ld.so.
-for f in magiskinit magisk magiskboot libinit-ld.so; do
+for f in magiskinit magisk magiskboot magiskpolicy libinit-ld.so; do
   if [ ! -f "$OUT/$f" ]; then
     echo "!! The build did not produce $OUT/$f"
     exit 1
@@ -120,6 +130,18 @@ cp "$OUT/libinit-ld.so" "$ASSETS/init-ld"
 
 cp scripts/boot_patch.sh     "$ASSETS/boot_patch.sh"
 cp scripts/util_functions.sh "$ASSETS/util_functions.sh"
+# Magisk's own app build fills this line in; modules read these two values when they are installed.
+grep -qx '#MAGISK_VERSION_STUB' "$ASSETS/util_functions.sh"
+sed -i "s/^#MAGISK_VERSION_STUB$/MAGISK_VER='$VERSION_NAME'\\nMAGISK_VER_CODE=$VERSION_CODE/" "$ASSETS/util_functions.sh"
+grep -qx "MAGISK_VER_CODE=$VERSION_CODE" "$ASSETS/util_functions.sh"
+
+# Only used by "Finish setup" on an already rooted phone (data/su/MagiskSetup.kt).
+cp "$OUT/magiskpolicy" "$ASSETS/magiskpolicy"
+echo "== Fetching busybox =="
+curl -fsSL --retry 3 -o "$TMP/busybox.zip" "$BUSYBOX_URL"
+echo "$BUSYBOX_SHA256  $TMP/busybox.zip" | sha256sum -c -
+unzip -p "$TMP/busybox.zip" arm64-v8a/libbusybox.so > "$ASSETS/busybox"
+test -s "$ASSETS/busybox"
 
 echo "== Done. Built from our own source, not the official release. =="
 echo "Package baked into these binaries as the trusted manager: $PACKAGE_NAME"

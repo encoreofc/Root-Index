@@ -16,6 +16,11 @@ also GPL-3.0, so this is compliant).
   this project's own `app/debug.keystore` -- not from Magisk's.
 - The APK is given a `versionCode` zip comment and signed again after the Gradle build
   (`scripts/apk_trust.py`), because the unchanged upstream daemon requires it of its manager.
+- The version name compiled into the daemon is `31.1-rootindex`, and the same two version values are
+  written into `util_functions.sh`.
+- `busybox` 1.36.1.1 (GPL-2.0), the build published by topjohnwu in `magisk-files` and bundled by
+  Magisk's own app, is downloaded at CI time, checked against a pinned SHA-256, and shipped unmodified.
+  Source: https://github.com/topjohnwu/ndk-busybox
 - One native library is renamed when packaged (`magiskboot` -> `libbootimg.so`), same
   as upstream Magisk itself does, so Android will let it run.
 - Unlike upstream, no separate manager app is bundled or installed. Root Index itself is

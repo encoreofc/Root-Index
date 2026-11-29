@@ -36,9 +36,15 @@ Android app `com.rootindex.app` (GPL-3.0)। কাজ: ফোন root করা
 
 **সোর্স থেকে যাচাই হলো:** v31.1-এ request prompt নেই; manager নীরবে allow পায়; manager-এ শুধু `content call ... notify` যায় (logging/notification চালু থাকলে), তাই এখন দুটোই 0; `am start` নেই; v2 signature পড়া হয়; `magisk --sqlite` আউটপুট format ও `policies` schema মেলে; `build.py`-র `ndk` ও `native` subcommand আছে।
 
-## ❗ পরের বড় কাজ: Magisk environment setup (এখনো নেই)
-`bootstages.rs`: `/data/adb/magisk/busybox` না থাকলে post-fs-data মাঝপথে থামে, তখন `su` system PATH-এ বসে না, module/zygisk চলে না। ফলে RootIndex আর `adb shell` (পুরো path দিয়ে) root পেলেও **অন্য root app `su` খুঁজে পাবে না**।
-পরিকল্পনা: official-এর মতো busybox (`Setup.kt`-এর `BUSYBOX_DOWNLOAD_URL` + checksum) bundle করা, app থেকে `/data/adb/magisk/`-এ বসানো (busybox, util_functions.sh ইত্যাদি), তারপর reboot।
+## Step 3 — "Finish setup" (২৯ নভেম্বর ২০২৬)
+এই অংশ নিচের পুরোনো তালিকার চেয়ে নতুন। Owner জানিয়েছে Step 2.1 পর্যন্ত CI build সফল; **Step 3 এখনো CI-তে চলেনি**।
+- কারণ: `bootstages.rs`-এ `/data/adb/magisk/busybox` না থাকলে post-fs-data থেমে যায়, ফলে অন্য app `su` পায় না, module-ও চলে না।
+- build script: version name `31.1-rootindex`, `magiskpolicy` build, `util_functions.sh`-এ version বসানো, official busybox 1.36.1.1 (checksum সহ) নামানো।
+- `data/su/MagiskSetup.kt`: শুধু `-rootindex` daemon হলে `su` দিয়ে ফাইলগুলো `/data/adb/magisk`-এ বসায়।
+- Superuser স্ক্রিন: Finish setup → Restart।
+- যাচাই: setup script নকল `/data/adb`-এ (sh ও busybox ash) পাস; নতুন স্ক্রিন শুধু stand-in library দিয়ে type check, আসল Compose দিয়ে নয়। আলাদা review হয়নি।
+- জানা সীমা: cable দিয়ে patch করলে preinit device বসে কিনা দেখা হয়নি (module-এর `sepolicy.rule` কাজ না করতে পারে); 32-bit `magisk32` build হয় না; uninstall/restore বাটন নেই।
+- আগের কোনো build দিয়ে patch করা ফোনে এই বাটন কাজ করবে না (version name আলাদা); নতুন APK দিয়ে আবার patch লাগবে।
 
 ## পরীক্ষার অবস্থা
 - `apk_trust.py`: apksig সোর্স দিয়ে sign করা test APK এবং `package.rs`-এর `read_certificate` (হুবহু কপি) দিয়ে পাস।
@@ -58,7 +64,6 @@ Android app `com.rootindex.app` (GPL-3.0)। কাজ: ফোন root করা
 - পরীক্ষা ছাড়া কোনো দরকারি ফোনে flash নয়।
 
 ## পরের চ্যাটে যা করবে
-1. zip দেখে current state বোঝা।
-2. Owner-কে জিজ্ঞেস: CI সফল? build log/error থাকলে ঠিক করা।
-3. সফল হলে spare ফোনে test plan: cable flow → reboot → target-এ RootIndex ইনস্টল → Settings → Superuser → Shell on → Verify।
-4. সমস্যা হলে `logcat` দেখে (item 3-4 উপরে) ঠিক করা।
+1. Step 3-এর CI ফলাফল জিজ্ঞেস করা, error থাকলে ঠিক করা।
+2. সবুজ হলে spare ফোনে test (Oppo নয়): cable flow (আগে stock boot backup) → reboot → target-এ RootIndex → Settings → Superuser → Finish setup → Restart → Shell on → Verify → অন্য root app দিয়ে পরীক্ষা।
+3. সমস্যা হলে `logcat` ও `/cache/magisk.log` দেখা।
