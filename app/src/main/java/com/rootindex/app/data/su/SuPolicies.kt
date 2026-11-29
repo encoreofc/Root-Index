@@ -59,13 +59,16 @@ object SuPolicies {
         return ListResult.Ok(parse(result.output))
     }
 
-    /** Allows or denies root for [uid]. An existing row for the same uid is replaced. */
+    /**
+     * Allows or denies root for [uid]. An existing row for the same uid is replaced. Logging and
+     * notifications stay off: the daemon would send them to a provider this app does not have.
+     */
     fun set(uid: Int, allow: Boolean): WriteResult {
         if (uid < 0) return WriteResult.Failed("Not a valid app id.")
         val policy = if (allow) POLICY_ALLOW else POLICY_DENY
         val result = exec(
             "magisk --sqlite \"REPLACE INTO policies (uid,policy,until,logging,notification) " +
-                "VALUES ($uid,$policy,0,1,1);\""
+                "VALUES ($uid,$policy,0,0,0);\""
         )
         return if (result.ok) WriteResult.Done
         else WriteResult.Failed(result.output.trim().ifBlank { "The root daemon did not accept the change." })
@@ -103,7 +106,7 @@ object SuPolicies {
 
     /** Runs one command through `su -c`, the same door any root app uses. Blocking. */
     private fun exec(command: String): Exec = try {
-        val process = ProcessBuilder("su", "-c", command).redirectErrorStream(true).start()
+        val process = RootShell.command(command).start()
         val output = process.inputStream.bufferedReader().readText()
         if (!process.waitFor(TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
             process.destroyForcibly()

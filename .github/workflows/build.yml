@@ -44,11 +44,24 @@ jobs:
           java -version
           gradle assembleDebug --no-daemon --console=plain 2>&1 | tee build.log
 
+      # The root daemon uninstalls a manager APK that lacks its version comment or has another
+      # certificate. Add the comment, sign again (same key), then repeat the daemon's own checks.
+      - name: Make the APK acceptable to the root daemon
+        shell: bash
+        run: |
+          APK=app/build/outputs/apk/debug/app-debug.apk
+          APKSIGNER="$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -n 1)"
+          python3 scripts/apk_trust.py stamp "$APK" build/magisk-trust
+          "$APKSIGNER" sign --ks app/debug.keystore --ks-key-alias androiddebugkey \
+            --ks-pass pass:android --key-pass pass:android \
+            --v2-signing-enabled true --v4-signing-enabled false "$APK"
+          "$APKSIGNER" verify "$APK"
+          python3 scripts/apk_trust.py check "$APK" build/magisk-trust
+
       - name: Show the actual error
         if: failure()
         shell: bash
         run: |
-          [ -f build.log ] || { echo "No app build log: an earlier step failed first. Look at that step."; exit 0; }
           echo "=============== KOTLIN / COMPILER ERRORS (e: lines) ==============="
           grep -n "^e: " build.log || echo "(none)"
           echo

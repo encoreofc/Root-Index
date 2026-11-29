@@ -85,15 +85,8 @@ if ! bp -v ndk; then
 fi
 
 echo "== Building native binaries, release mode, arm64 only =="
-if ! bp -vr native magisk magiskinit magiskboot 2>&1 | tee "$TMP/native.log"; then
-  echo
+if ! bp -vr native magisk magiskinit magiskboot; then
   echo "!! Native build failed. Details to help find out why:"
-  echo "=========== LINES MENTIONING AN ERROR ==========="
-  grep -n -i -E "^error|error\[|error:|fatal|killed|no space|out of memory|panicked" "$TMP/native.log" | head -25 || true
-  echo "=========== LAST 50 LINES OF THE BUILD ==========="
-  tail -n 50 "$TMP/native.log"
-  echo "=========== MEMORY AND DISK ==========="
-  free -m 2>&1 | head -3; df -h / "$TMP" 2>&1 | head -4
   echo "--- native action help"; bp native -h 2>&1 | head -30
   echo "--- config.prop (passwords hidden)"; sed 's/Pass=.*/Pass=***/' config.prop
   echo "--- native/out"; find native/out -maxdepth 3 2>&1 | head -40
@@ -102,6 +95,9 @@ fi
 
 echo "--- files that were built"
 find native/out -maxdepth 2 2>&1 | head -40
+
+# Remember what this daemon will demand of the manager APK; the workflow checks the APK against it.
+python3 "$ROOT/scripts/apk_trust.py" export native/out/generated/flags.rs "$ROOT/build/magisk-trust"
 
 OUT="native/out/arm64-v8a"
 test -f "$OUT/magiskinit"

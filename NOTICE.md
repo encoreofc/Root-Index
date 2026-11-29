@@ -14,6 +14,8 @@ also GPL-3.0, so this is compliant).
   Root Index itself as the manager app instead of the official Magisk app. The
   certificate it trusts (`TRUSTED_CERT`) is derived automatically, at build time, from
   this project's own `app/debug.keystore` -- not from Magisk's.
+- The APK is given a `versionCode` zip comment and signed again after the Gradle build
+  (`scripts/apk_trust.py`), because the unchanged upstream daemon requires it of its manager.
 - One native library is renamed when packaged (`magiskboot` -> `libbootimg.so`), same
   as upstream Magisk itself does, so Android will let it run.
 - Unlike upstream, no separate manager app is bundled or installed. Root Index itself is

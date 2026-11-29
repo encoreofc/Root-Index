@@ -26,6 +26,25 @@ Android app `com.rootindex.app` (GPL-3.0)। কাজ: ফোন root করা
 - Verify স্ক্রিনের লেখা বদলানো: "Settings → Superuser → Shell চালু করো"।
 - Manifest-এ `QUERY_ALL_PACKAGES` (app list দেখাতে)।
 
+## Step 2.1 — v31.1 সোর্স পড়ে পাওয়া দুটো bug ও ফিক্স (২৯ নভেম্বর ২০২৬)
+এই অংশ নিচের পুরোনো "test হয়নি" তালিকার item 3-5-এর চেয়ে নতুন।
+
+**Bug 1 (গুরুতর, ফিক্সড):** `package.rs` manager APK-র zip comment-এ `versionCode>=31100` চায়। সাধারণ Gradle APK-তে সেটা নেই, তাই release daemon RootIndex-কে **uninstall** করে দিত।
+ফিক্স: `scripts/apk_trust.py` (build script daemon-এর cert ও version `build/magisk-trust/`-এ রাখে; workflow APK-তে comment বসিয়ে `apksigner` দিয়ে আবার sign করে, তারপর যাচাই করে)। শুধু CI-র APK চলবে; হাতে `gradle assembleDebug` করা APK ফোনে ব্যবহার করা যাবে না।
+
+**Bug 2 (ফিক্সড):** নতুন patch করা ফোনে `su` থাকে শুধু `/debug_ramdisk` (বা `/sbin`)-এ, যা PATH-এ নেই। ফিক্স: `data/su/RootShell.kt`, `LocalRoot.kt`, `SuPolicies.kt`, `RootCheck.kt`।
+
+**সোর্স থেকে যাচাই হলো:** v31.1-এ request prompt নেই; manager নীরবে allow পায়; manager-এ শুধু `content call ... notify` যায় (logging/notification চালু থাকলে), তাই এখন দুটোই 0; `am start` নেই; v2 signature পড়া হয়; `magisk --sqlite` আউটপুট format ও `policies` schema মেলে; `build.py`-র `ndk` ও `native` subcommand আছে।
+
+## ❗ পরের বড় কাজ: Magisk environment setup (এখনো নেই)
+`bootstages.rs`: `/data/adb/magisk/busybox` না থাকলে post-fs-data মাঝপথে থামে, তখন `su` system PATH-এ বসে না, module/zygisk চলে না। ফলে RootIndex আর `adb shell` (পুরো path দিয়ে) root পেলেও **অন্য root app `su` খুঁজে পাবে না**।
+পরিকল্পনা: official-এর মতো busybox (`Setup.kt`-এর `BUSYBOX_DOWNLOAD_URL` + checksum) bundle করা, app থেকে `/data/adb/magisk/`-এ বসানো (busybox, util_functions.sh ইত্যাদি), তারপর reboot।
+
+## পরীক্ষার অবস্থা
+- `apk_trust.py`: apksig সোর্স দিয়ে sign করা test APK এবং `package.rs`-এর `read_certificate` (হুবহু কপি) দিয়ে পাস।
+- `RootShell`, `SuPolicies`, `LocalRoot`, `RootCheck`: kotlinc 2.0.21 + নকল `su` দিয়ে পাস।
+- **হয়নি:** native build, পুরো app compile, workflow run, আসল ফোন।
+
 ## ❗ এখনো test হয়নি (এই sandbox-এ kotlinc/ইন্টারনেট ছিল না)
 1. Step 1 + Step 2 কোনোটাই compile/CI-তে চলেনি। প্রথমে CI চালিয়ে error থাকলে ঠিক করতে হবে।
 2. কোনো আসল ফোনে চলেনি। প্রথম test: সাথে রাখা spare ফোনে (Tecno/Infinix/Pixel), যেটা হারালে ক্ষতি নেই।

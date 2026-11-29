@@ -1,5 +1,6 @@
 package com.rootindex.app.data.local
 
+import com.rootindex.app.data.su.RootShell
 import com.rootindex.app.data.usb.BootImageFetcher
 import java.io.File
 import java.io.RandomAccessFile
@@ -144,7 +145,7 @@ object LocalRoot {
 
     /** Runs one command through `su -c`, the same door any already-approved root app uses. */
     private fun exec(command: String, timeoutSeconds: Long): Exec = try {
-        val process = ProcessBuilder("su", "-c", command).redirectErrorStream(true).start()
+        val process = RootShell.command(command).start()
         val output = process.inputStream.bufferedReader().readText()
         if (!process.waitFor(timeoutSeconds, TimeUnit.SECONDS)) {
             process.destroyForcibly()
