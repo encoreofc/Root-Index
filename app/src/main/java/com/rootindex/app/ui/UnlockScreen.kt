@@ -33,7 +33,7 @@ import com.rootindex.app.UnlockPhase
 import com.rootindex.app.WizardStep
 
 @Composable
-fun UnlockScreen(vm: MainViewModel, onBack: () -> Unit) {
+fun UnlockScreen(vm: MainViewModel, onBack: () -> Unit, onNext: () -> Unit = {}) {
     val ui = vm.ui
     val unlock = vm.unlock
     var confirming by remember { mutableStateOf(false) }
@@ -107,7 +107,8 @@ fun UnlockScreen(vm: MainViewModel, onBack: () -> Unit) {
 
             UnlockPhase.UNLOCKED -> {
                 UnlockedCard()
-                PrimaryButton("Back to start", I.Check) { onBack() }
+                PrimaryButton("Continue: boot image", I.Chip) { onNext() }
+                GhostButton("Back to start") { onBack() }
             }
         }
     }

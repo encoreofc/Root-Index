@@ -4,8 +4,13 @@ Unlock the bootloader and root a phone from a second Android phone and a USB cab
 
 ## Status
 
-Steps 1-3 of the wizard: connect over USB, read the device (product, serial, bootloader version, lock state), unlock the bootloader.
-Next: boot image, patch, flash, verify.
+Steps 1-4 of the wizard: connect over USB, read the device (product, serial, bootloader version, lock state), unlock the bootloader, get the stock boot image.
+Next: patch, flash, verify.
+
+### Boot image step
+
+The app first works out which partition needs patching (`init_boot` on phones that have one, otherwise `boot`). It then tries to read that partition straight from the phone with the fastboot `fetch` command. Many bootloaders only allow `fetch` for `vendor_boot`, so when the phone declines, the app asks for the stock image file instead.
+Either way the image is checked before it is accepted: Android boot image header, header version, size against the phone's partition, and boot versus init_boot. The Android version and patch level found inside the image are shown so they can be compared with the phone's firmware.
 
 ## Build
 

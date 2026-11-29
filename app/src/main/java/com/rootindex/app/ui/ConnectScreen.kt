@@ -24,7 +24,12 @@ import com.rootindex.app.MainViewModel
 import com.rootindex.app.BuildConfig
 
 @Composable
-fun ConnectScreen(vm: MainViewModel, onAbout: () -> Unit, onUnlock: () -> Unit = {}) {
+fun ConnectScreen(
+    vm: MainViewModel,
+    onAbout: () -> Unit,
+    onUnlock: () -> Unit = {},
+    onBootImage: () -> Unit = {}
+) {
     val ui = vm.ui
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp),
@@ -42,7 +47,7 @@ fun ConnectScreen(vm: MainViewModel, onAbout: () -> Unit, onUnlock: () -> Unit =
         }
 
         if (ui.status == ConnectStatus.CONNECTED) {
-            ui.device?.let { UnlockEntry(it, onUnlock) }
+            ui.device?.let { UnlockEntry(it, onUnlock, onBootImage) }
         }
 
         Section("How to put a phone in fastboot mode")
@@ -136,7 +141,7 @@ private fun DeviceCard(device: DeviceInfo) {
 
 /** Under the device card: the way into the Unlock step, or a note that it is already done. */
 @Composable
-private fun UnlockEntry(device: DeviceInfo, onUnlock: () -> Unit) {
+private fun UnlockEntry(device: DeviceInfo, onUnlock: () -> Unit, onBootImage: () -> Unit) {
     if (device.isUnlocked == true) {
         Panel(tint = C.ok) {
             Column(Modifier.fillMaxWidth().padding(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -145,6 +150,7 @@ private fun UnlockEntry(device: DeviceInfo, onUnlock: () -> Unit) {
                 Text("This phone is ready for the next step: its boot image.", style = T.small)
             }
         }
+        PrimaryButton("Get the boot image", I.Chip) { onBootImage() }
     } else {
         PrimaryButton("Unlock bootloader", I.Unlock) { onUnlock() }
     }
