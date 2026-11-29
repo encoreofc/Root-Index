@@ -31,7 +31,7 @@ fun SettingsScreen(
             title = "Haptic feedback",
             subtitle = "A short vibration when you tap a button, tab or switch",
             checked = haptics.enabled,
-            onChange = { haptics.setEnabled(it) }
+            onChange = { haptics.update(it) }
         )
 
         Section("Tools")

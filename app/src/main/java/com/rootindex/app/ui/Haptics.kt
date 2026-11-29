@@ -25,7 +25,7 @@ class Haptics internal constructor(
         private set
 
     /** Turn the feedback on or off. Turning it on plays one tap so the person can feel what they chose. */
-    fun setEnabled(on: Boolean) {
+    fun update(on: Boolean) {
         enabled = on
         prefs.edit().putBoolean(KEY, on).apply()
         if (on) click()
