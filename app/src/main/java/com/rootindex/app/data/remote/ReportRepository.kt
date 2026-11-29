@@ -2,13 +2,15 @@ package com.rootindex.app.data.remote
 
 import com.rootindex.app.data.device.DeviceFingerprint
 import com.rootindex.app.data.model.Bucket
-import com.rootindex.app.data.model.ModelRef
+import com.rootindex.app.data.model.ModelSummary
 import com.rootindex.app.data.model.RootType
 
 class ReportRepository {
 
-    private companion object {
-        const val MODEL_ID =
+    companion object {
+        const val SEARCH_LIMIT = 100
+
+        private const val MODEL_ID =
             "(SELECT m.id FROM models m JOIN brands b ON b.id = m.brand_id " +
                 "WHERE b.name = ? AND m.device_codename = ? AND m.model_name = ?)"
     }
@@ -76,20 +78,24 @@ class ReportRepository {
         ).map { Bucket(it[0]!!, it[1]!!, it[2]?.toIntOrNull() ?: 0, it[3]?.toIntOrNull() ?: 0) }
     }
 
-    suspend fun brands(): List<Pair<String, Int>> {
+    /** Models matching brand, name or codename, with the number of distinct devices that worked / failed. */
+    suspend fun search(text: String, provenOnly: Boolean): List<ModelSummary> {
         DatabaseInitializer.ensure()
+        // % _ and \ typed by the user are matched literally.
+        val pattern = "%" + text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+        val worked = "COUNT(DISTINCT CASE WHEN v.result = 'success' THEN v.device_key END)"
+        val failed = "COUNT(DISTINCT CASE WHEN v.result = 'fail' THEN v.device_key END)"
         return TursoClient.query(
-            "SELECT b.name, COUNT(m.id) FROM brands b LEFT JOIN models m ON m.brand_id = b.id " +
-                "GROUP BY b.id ORDER BY b.name"
-        ).map { it[0]!! to (it[1]?.toIntOrNull() ?: 0) }
-    }
-
-    suspend fun models(brand: String): List<ModelRef> {
-        DatabaseInitializer.ensure()
-        return TursoClient.query(
-            "SELECT m.model_name, m.device_codename FROM models m JOIN brands b ON b.id = m.brand_id " +
-                "WHERE b.name = ? ORDER BY m.model_name",
-            brand
-        ).map { ModelRef(it[0]!!, it[1]!!) }
+            "SELECT b.name, m.model_name, m.device_codename, $worked, $failed " +
+                "FROM models m JOIN brands b ON b.id = m.brand_id " +
+                "LEFT JOIN device_votes v ON v.model_id = m.id " +
+                "WHERE (b.name || ' ' || m.model_name || ' ' || m.device_codename) LIKE ? ESCAPE '\\' " +
+                "GROUP BY m.id " +
+                (if (provenOnly) "HAVING $worked > 0 " else "") +
+                "ORDER BY $worked DESC, b.name, m.model_name LIMIT $SEARCH_LIMIT",
+            pattern
+        ).map {
+            ModelSummary(it[0]!!, it[1]!!, it[2]!!, it[3]?.toIntOrNull() ?: 0, it[4]?.toIntOrNull() ?: 0)
+        }
     }
 }

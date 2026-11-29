@@ -17,7 +17,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import com.rootindex.app.BuildConfig
-import com.rootindex.app.data.model.MIN_SAMPLE
 import com.rootindex.app.data.model.Status
 
 @Composable
@@ -41,17 +40,18 @@ private fun StatusLine(status: Status, rule: String) {
 }
 
 @Composable
-fun InfoScreen() {
+fun InfoScreen(onBack: () -> Unit) {
     Column(
         Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 18.dp, vertical = 14.dp),
+            .padding(horizontal = 18.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
+        BackButton(onBack)
         ScreenTitle("About", "Root Index ${BuildConfig.VERSION_NAME}")
 
-        Section("TWO KINDS OF ROOT")
+        Section("Two kinds of root")
         Panel {
             TextBlock(
                 I.Anchor,
@@ -66,7 +66,7 @@ fun InfoScreen() {
             )
         }
 
-        Section("HOW THE CHECK DECIDES")
+        Section("How the check decides")
         Panel {
             TextBlock(I.Key, "Root manager files found", "Persistent. This wins even if the bootloader reports locked, because hide modules can fake that.")
             Hairline()
@@ -75,24 +75,27 @@ fun InfoScreen() {
             TextBlock(I.Unlock, "No files, bootloader unlocked or unknown", "Not proven. A reboot test is needed, so nothing is submitted.")
         }
 
-        Section("COMMUNITY STATUSES")
+        Section("Database results")
         Panel {
-            StatusLine(Status.CONFIRMED, "$MIN_SAMPLE or more devices, at least 80% worked")
+            StatusLine(Status.PROVEN, "Real root verified by the app, with no failed reports")
             Hairline()
-            StatusLine(Status.MIXED, "$MIN_SAMPLE or more devices, results differ")
+            StatusLine(Status.MIXED, "Some devices rooted, others reported failure")
             Hairline()
-            StatusLine(Status.NOT_POSSIBLE, "$MIN_SAMPLE or more devices, at least 80% failed")
+            StatusLine(Status.FAILED, "Only failure reports so far")
             Hairline()
-            StatusLine(Status.LIKELY, "Fewer than $MIN_SAMPLE devices, only successes so far")
-            Hairline()
-            StatusLine(Status.UNVERIFIED, "No usable reports yet")
+            StatusLine(Status.UNVERIFIED, "No reports yet")
         }
 
-        Section("WHAT GETS SENT")
+        Section("Home estimate")
+        Panel {
+            TextBlock(I.Info, "A guess, not proof", "OEM unlock 40, community 35, GKI kernel 15, unlocked bootloader 10. At most 95% until persistent root is verified on this phone.")
+        }
+
+        Section("What gets sent")
         Panel {
             TextBlock(
                 I.Upload,
-                "Only when you confirm",
+                "Only with your permission",
                 "Model, codename, Android version, security patch, bootloader state, a hashed device ID and the raw check output. " +
                     "Each phone has one vote per root type and patch, always its latest result. Failed reports are kept."
             )

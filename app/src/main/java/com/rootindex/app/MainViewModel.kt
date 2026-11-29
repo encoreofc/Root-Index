@@ -1,6 +1,7 @@
 package com.rootindex.app
 
 import android.app.Application
+import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -12,11 +13,13 @@ import com.rootindex.app.data.device.DeviceFingerprint
 import com.rootindex.app.data.device.DeviceInfo
 import com.rootindex.app.data.device.PassiveSignals
 import com.rootindex.app.data.device.RootDetector
+import com.rootindex.app.data.device.SignalReader
 import com.rootindex.app.data.device.SpecSection
 import com.rootindex.app.data.device.SuProbe
 import com.rootindex.app.data.device.Verdict
 import com.rootindex.app.data.model.Bucket
 import com.rootindex.app.data.model.RootType
+import com.rootindex.app.data.model.Signals
 import com.rootindex.app.data.remote.ReportRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -26,6 +29,9 @@ data class UiState(
     val passive: PassiveSignals,
     val boot: BootInfo? = null,
     val specs: List<SpecSection> = emptyList(),
+    val signals: Signals? = null,
+    val sharing: Boolean? = null, // null = never asked
+    val askShare: Boolean = false,
     val buckets: List<Bucket> = emptyList(),
     val loading: Boolean = true,
     val communityError: String? = null,
@@ -40,11 +46,13 @@ data class UiState(
 class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private val repo = ReportRepository()
+    private val prefs = app.getSharedPreferences("settings", Context.MODE_PRIVATE)
 
     var ui by mutableStateOf(
         UiState(
             fp = DeviceFingerprint.read(app),
-            passive = RootDetector.passiveScan(app)
+            passive = RootDetector.passiveScan(app),
+            sharing = if (prefs.contains("share")) prefs.getBoolean("share", false) else null
         )
     )
         private set
@@ -54,6 +62,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             // Read first, copy afterwards: copying around a suspend call would overwrite newer state.
             val boot = RootDetector.readBoot()
             ui = ui.copy(boot = boot)
+        }
+        viewModelScope.launch {
+            val signals = SignalReader.read()
+            ui = ui.copy(signals = signals)
         }
         refreshCommunity()
     }
@@ -93,11 +105,37 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 probe = probe,
                 decision = RootDetector.decide(boot, probe)
             )
+            if (isProven()) {
+                when (ui.sharing) {
+                    true -> submitProof()
+                    null -> ui = ui.copy(askShare = true)
+                    false -> Unit
+                }
+            }
         }
     }
 
+    private fun isProven() =
+        ui.decision?.verdict == Verdict.PERSISTENT || ui.decision?.verdict == Verdict.TEMP
+
+    /** Remembers the choice; allowing it also saves the result that is on screen. */
+    fun setSharing(on: Boolean) {
+        prefs.edit().putBoolean("share", on).apply()
+        ui = ui.copy(sharing = on, askShare = false)
+        if (on && isProven() && !ui.submitted) submitProof()
+    }
+
+    fun closeShareDialog() {
+        ui = ui.copy(askShare = false)
+    }
+
+    /** One-off share from the button, without changing the automatic setting. */
+    fun shareNow() {
+        if (ui.sharing == null) ui = ui.copy(askShare = true) else submitProof()
+    }
+
     /** Success proof: only for PERSISTENT / TEMP verdicts that are backed by evidence. */
-    fun submitProof() {
+    private fun submitProof() {
         val d = ui.decision ?: return
         val probe = ui.probe ?: return
         val type = when (d.verdict) {

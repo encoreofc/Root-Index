@@ -7,31 +7,25 @@ enum class RootType(val key: String) {
 
 /** One community bucket: persistent => patch "*", temp => one bucket per security patch. */
 data class Bucket(val rootType: String, val patch: String, val success: Int, val fail: Int) {
-    val total get() = success + fail
     val status get() = statusOf(success, fail)
 }
 
-data class ModelRef(val name: String, val codename: String)
+/** Distinct devices that rooted / failed on one model. */
+data class ModelSummary(val brand: String, val name: String, val codename: String, val worked: Int, val failed: Int) {
+    val status get() = statusOf(worked, failed)
+}
 
 enum class Status(val label: String) {
     UNVERIFIED("Unverified"),
-    LIKELY("Likely"),
-    CONFIRMED("Confirmed"),
+    PROVEN("Proven"),
     MIXED("Mixed results"),
-    NOT_POSSIBLE("Not possible")
+    FAILED("Failed")
 }
 
-const val MIN_SAMPLE = 3
-
-/** Pure arithmetic on distinct-device votes. No boolean "is_rooted" anywhere. */
-fun statusOf(success: Int, fail: Int): Status {
-    val n = success + fail
-    if (n == 0) return Status.UNVERIFIED
-    if (n < MIN_SAMPLE) return if (success > fail) Status.LIKELY else Status.UNVERIFIED
-    val rate = success.toDouble() / n
-    return when {
-        rate >= 0.8 -> Status.CONFIRMED
-        rate <= 0.2 -> Status.NOT_POSSIBLE
-        else -> Status.MIXED
-    }
+/** A success vote exists only after the app verified real root, so one is enough to prove it can be done. */
+fun statusOf(success: Int, fail: Int): Status = when {
+    success > 0 && fail == 0 -> Status.PROVEN
+    success > 0 -> Status.MIXED
+    fail > 0 -> Status.FAILED
+    else -> Status.UNVERIFIED
 }

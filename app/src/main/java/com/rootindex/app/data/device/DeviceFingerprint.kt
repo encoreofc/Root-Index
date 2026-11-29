@@ -14,6 +14,7 @@ data class DeviceFingerprint(
     val board: String,
     val hardware: String,
     val sdkInt: Int,
+    val release: String,
     val securityPatch: String,
     val buildId: String,
     val fingerprint: String, // full Build.FINGERPRINT, kept raw for reference
@@ -38,6 +39,7 @@ data class DeviceFingerprint(
                 board = Build.BOARD.orEmpty(),
                 hardware = Build.HARDWARE.orEmpty(),
                 sdkInt = Build.VERSION.SDK_INT,
+                release = Build.VERSION.RELEASE.orEmpty(),
                 securityPatch = Build.VERSION.SECURITY_PATCH.orEmpty(),
                 buildId = Build.ID.orEmpty(),
                 fingerprint = Build.FINGERPRINT.orEmpty(),

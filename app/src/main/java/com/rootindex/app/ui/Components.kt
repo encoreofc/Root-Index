@@ -1,9 +1,9 @@
 package com.rootindex.app.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,7 +23,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -42,20 +41,19 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.rootindex.app.data.model.Bucket
-import com.rootindex.app.data.model.MIN_SAMPLE
 import com.rootindex.app.data.model.RootType
 import com.rootindex.app.data.model.Status
 
-private val CardShape = RoundedCornerShape(22.dp)
+private val CardShape = RoundedCornerShape(26.dp)
 
-/** App background: two very soft light "bubbles" that the translucent cards sit on. */
+/** Pale background with two faint tints, so the translucent white cards read as glass. */
 fun Modifier.appBackground(): Modifier = drawBehind {
     drawRect(C.bg)
     if (size.minDimension <= 0f) return@drawBehind
     fun glow(color: Color, center: Offset, radius: Float) =
         drawCircle(Brush.radialGradient(listOf(color, Color.Transparent), center, radius), radius, center)
-    glow(Color(0x333F74FF), Offset(size.width, 0f), size.width * 0.95f)
-    glow(Color(0x1F7C4DFF), Offset(0f, size.height * 0.62f), size.width * 0.85f)
+    glow(Color(0x4D7FD1B0), Offset(size.width, size.height * 0.04f), size.width * 1.05f)
+    glow(Color(0x38B9A7C9), Offset(0f, size.height * 0.68f), size.width * 0.95f)
 }
 
 @Composable
@@ -63,49 +61,74 @@ fun Ico(image: ImageVector, tint: Color = C.muted, size: Dp = 24.dp, modifier: M
     Icon(image, contentDescription = null, tint = tint, modifier = modifier.size(size))
 }
 
-/** Icon inside a soft rounded square. */
+/** Icon inside a glass rounded square. */
 @Composable
-fun IconBadge(image: ImageVector, tint: Color = C.accent) {
+fun IconBadge(image: ImageVector, tint: Color = C.ink) {
+    val shape = RoundedCornerShape(16.dp)
     Box(
-        Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(tint.copy(alpha = 0.14f)),
+        Modifier.size(48.dp).clip(shape).background(tint.copy(alpha = 0.07f)).border(1.dp, tint.copy(alpha = 0.10f), shape),
         contentAlignment = Alignment.Center
-    ) { Ico(image, tint, 24.dp) }
+    ) { Ico(image, tint, 26.dp) }
+}
+
+/** Glass tag: tinted fill, fine edge, coloured text. */
+@Composable
+fun Tag(text: String, color: Color, modifier: Modifier = Modifier) {
+    val shape = RoundedCornerShape(10.dp)
+    Text(
+        text,
+        style = T.tag.copy(color = color),
+        modifier = modifier
+            .clip(shape)
+            .background(color.copy(alpha = 0.09f))
+            .border(1.dp, color.copy(alpha = 0.24f), shape)
+            .padding(horizontal = 11.dp, vertical = 6.dp)
+    )
 }
 
 @Composable
-fun ScreenTitle(title: String, subtitle: String) {
-    Column(Modifier.padding(top = 8.dp, bottom = 4.dp)) {
+fun ScreenTitle(title: String, subtitle: String? = null) {
+    Column(Modifier.padding(start = 4.dp, top = 22.dp, bottom = 6.dp)) {
         Text(title, style = T.title)
-        Text(subtitle, style = T.small)
+        if (subtitle != null) Text(subtitle, style = T.small)
     }
 }
 
 @Composable
-fun Section(text: String) {
-    Text(text, style = T.section, modifier = Modifier.padding(start = 6.dp, top = 10.dp))
+fun BackButton(onClick: () -> Unit) {
+    Box(
+        Modifier.padding(top = 6.dp).size(48.dp).clip(CircleShape).clickable(onClickLabel = "Back", onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) { Ico(I.Back, C.text, 28.dp) }
 }
 
 @Composable
-fun Panel(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+fun Section(text: String) {
+    Text(text, style = T.section, modifier = Modifier.padding(start = 6.dp, top = 8.dp))
+}
+
+@Composable
+fun Panel(modifier: Modifier = Modifier, tint: Color? = null, content: @Composable ColumnScope.() -> Unit) {
     Column(
         modifier
             .fillMaxWidth()
             .clip(CardShape)
-            .background(C.surface)
-            .border(1.dp, C.outline, CardShape),
+            .background(C.glass)
+            .background(tint?.copy(alpha = 0.10f) ?: Color.Transparent)
+            .border(1.dp, tint?.copy(alpha = 0.28f) ?: C.glassEdge, CardShape),
         content = content
     )
 }
 
 @Composable
 fun Hairline() {
-    Box(Modifier.fillMaxWidth().padding(horizontal = 18.dp).height(1.dp).background(C.outline))
+    Box(Modifier.fillMaxWidth().padding(horizontal = 20.dp).height(1.dp).background(C.line))
 }
 
 /** Label above value, so long values (build fingerprint, kernel) wrap cleanly. */
 @Composable
 fun InfoRow(icon: ImageVector, label: String, value: String, valueColor: Color = C.text) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
         IconBadge(icon)
         Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f)) {
@@ -115,59 +138,55 @@ fun InfoRow(icon: ImageVector, label: String, value: String, valueColor: Color =
     }
 }
 
-enum class Mark { YES, NO, UNKNOWN }
+enum class Mark(val word: String) { YES("Yes"), NO("No"), UNKNOWN("Unknown") }
 
-/** Solid round status mark: green check, red cross, yellow question. */
-@Composable
-fun StatusMark(mark: Mark, size: Dp = 40.dp) {
-    val (color, image) = when (mark) {
-        Mark.YES -> C.ok to I.Check
-        Mark.NO -> C.bad to I.Close
-        Mark.UNKNOWN -> C.warn to I.Question
-    }
-    Box(Modifier.size(size).clip(CircleShape).background(color), contentAlignment = Alignment.Center) {
-        Ico(image, C.onStatus, size * 0.62f)
-    }
+fun Mark.color(): Color = when (this) {
+    Mark.YES -> C.ok
+    Mark.NO -> C.bad
+    Mark.UNKNOWN -> C.unknown
 }
 
-/** One filled box per check. */
+/** Glass status mark: check, cross or question inside a tinted circle. */
+@Composable
+fun StatusMark(mark: Mark, size: Dp = 46.dp) {
+    val color = mark.color()
+    val image = when (mark) {
+        Mark.YES -> I.Check
+        Mark.NO -> I.Close
+        Mark.UNKNOWN -> I.Question
+    }
+    Box(
+        Modifier.size(size).clip(CircleShape).background(color.copy(alpha = 0.10f)).border(1.dp, color.copy(alpha = 0.28f), CircleShape),
+        contentAlignment = Alignment.Center
+    ) { Ico(image, color, size * 0.55f) }
+}
+
+/** One glass box per check. */
 @Composable
 fun CheckRow(mark: Mark, title: String, detail: String) {
     Panel {
         Row(Modifier.fillMaxWidth().padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
             StatusMark(mark)
-            Spacer(Modifier.width(18.dp))
+            Spacer(Modifier.width(16.dp))
             Column(Modifier.weight(1f)) {
                 Text(title, style = T.h2)
                 Text(detail, style = T.small)
             }
+            Spacer(Modifier.width(10.dp))
+            Tag(mark.word, mark.color())
         }
     }
 }
 
-/** Below the minimum sample: three slots (one per device needed). From three devices on: worked/failed ratio. */
+/** Share of devices that rooted (emerald) against failed (crimson). */
 @Composable
 fun EvidenceBar(success: Int, fail: Int, modifier: Modifier = Modifier) {
     Canvas(modifier.fillMaxWidth().height(8.dp)) {
         val h = size.height
         val radius = CornerRadius(h / 2, h / 2)
         val total = success + fail
-        if (total < MIN_SAMPLE) {
-            val gap = 5.dp.toPx()
-            val w = (size.width - gap * (MIN_SAMPLE - 1)) / MIN_SAMPLE
-            for (i in 0 until MIN_SAMPLE) {
-                val color = when {
-                    i < success -> C.ok
-                    i < total -> C.bad
-                    else -> C.surface2
-                }
-                drawRoundRect(color, Offset(i * (w + gap), 0f), Size(w, h), radius)
-            }
-        } else {
-            drawRoundRect(C.bad, Offset.Zero, Size(size.width, h), radius)
-            val okWidth = size.width * success / total
-            if (okWidth > 0f) drawRoundRect(C.ok, Offset.Zero, Size(okWidth, h), radius)
-        }
+        drawRoundRect(if (total == 0) C.line else C.bad, Offset.Zero, Size(size.width, h), radius)
+        if (success > 0) drawRoundRect(C.ok, Offset.Zero, Size(size.width * success / total, h), radius)
     }
 }
 
@@ -176,8 +195,7 @@ fun BucketRow(icon: ImageVector, title: String, caption: String, bucket: Bucket?
     val st = bucket?.status ?: Status.UNVERIFIED
     val s = bucket?.success ?: 0
     val f = bucket?.fail ?: 0
-    val n = s + f
-    Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconBadge(icon)
             Spacer(Modifier.width(16.dp))
@@ -186,16 +204,9 @@ fun BucketRow(icon: ImageVector, title: String, caption: String, bucket: Bucket?
                 Text(caption, style = T.small)
             }
         }
-        Text(st.label, style = T.h2.copy(color = st.color()))
+        Tag(st.label, st.color())
         EvidenceBar(s, f)
-        Text(
-            when {
-                n == 0 -> "No reports yet"
-                n < MIN_SAMPLE -> "$s worked, $f failed. $n of $MIN_SAMPLE devices needed for a community result."
-                else -> "$s worked, $f failed across $n devices"
-            },
-            style = T.small
-        )
+        Text(if (s + f == 0) "No reports yet" else "$s worked, $f failed", style = T.small)
     }
 }
 
@@ -231,30 +242,31 @@ fun PrimaryButton(text: String, icon: ImageVector, enabled: Boolean = true, busy
     Button(
         onClick = onClick,
         enabled = enabled && !busy,
-        modifier = Modifier.fillMaxWidth().heightIn(min = 58.dp),
-        shape = RoundedCornerShape(18.dp),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 62.dp),
+        shape = RoundedCornerShape(31.dp),
         colors = ButtonDefaults.buttonColors(
-            containerColor = C.accent,
-            contentColor = C.onAccent,
-            disabledContainerColor = C.surface2,
+            containerColor = C.ink,
+            contentColor = C.onInk,
+            disabledContainerColor = C.line,
             disabledContentColor = C.muted
         )
     ) {
-        if (busy) CircularProgressIndicator(Modifier.size(20.dp), color = C.accent, strokeWidth = 2.5.dp)
-        else Ico(icon, LocalContentColor.current, 22.dp)
+        if (busy) CircularProgressIndicator(Modifier.size(22.dp), color = C.ink, strokeWidth = 2.5.dp)
+        else Ico(icon, LocalContentColor.current, 24.dp)
         Spacer(Modifier.width(12.dp))
-        Text(text, fontSize = 17.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+        Text(text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
     }
 }
 
+/** Secondary action as a glass card. */
 @Composable
 fun GhostButton(text: String, enabled: Boolean = true, onClick: () -> Unit) {
-    OutlinedButton(
-        onClick = onClick,
-        enabled = enabled,
-        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
-        shape = RoundedCornerShape(16.dp),
-        border = BorderStroke(1.dp, C.surface2),
-        colors = ButtonDefaults.outlinedButtonColors(contentColor = C.text, disabledContentColor = C.muted)
-    ) { Text(text, fontSize = 15.sp, textAlign = TextAlign.Center) }
+    Panel {
+        Text(
+            text,
+            style = T.body.copy(color = if (enabled) C.text else C.muted, fontWeight = FontWeight.Medium),
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth().clickable(enabled = enabled, onClick = onClick).padding(18.dp)
+        )
+    }
 }

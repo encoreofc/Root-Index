@@ -1,8 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.RootIndex" parent="@android:style/Theme.DeviceDefault.NoActionBar">
-        <item name="android:windowBackground">#FF0E1014</item>
-        <item name="android:statusBarColor">#FF0E1014</item>
-        <item name="android:navigationBarColor">#FF15181E</item>
+    <style name="Theme.RootIndex" parent="@android:style/Theme.DeviceDefault.Light.NoActionBar">
+        <item name="android:windowBackground">#FFF4F6F5</item>
+        <item name="android:statusBarColor">#FFF4F6F5</item>
+        <item name="android:navigationBarColor">#FFFDFEFE</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
     </style>
 </resources>
