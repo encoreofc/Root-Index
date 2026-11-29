@@ -26,7 +26,8 @@ import com.rootindex.app.MainViewModel
 fun ConnectScreen(
     vm: MainViewModel,
     onUnlock: () -> Unit = {},
-    onBootImage: () -> Unit = {}
+    onBootImage: () -> Unit = {},
+    onLocalRoot: () -> Unit = {}
 ) {
     val ui = vm.ui
     Column(
@@ -60,6 +61,12 @@ fun ConnectScreen(
         }
 
         GhostButton("Scan again") { vm.scan() }
+
+        Section("Already have root on this phone?")
+        Panel {
+            TextRow(I.Shield, "If this phone already answers a root request (temporary root, KernelSU or Magisk), it can patch and write its own boot partition directly, with no cable or second phone.")
+        }
+        GhostButton("Root this phone without a cable") { onLocalRoot() }
     }
 }
 

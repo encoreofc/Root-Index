@@ -17,6 +17,7 @@ import com.rootindex.app.data.boot.BootImageCheck
 import com.rootindex.app.data.console.ConsoleCommand
 import com.rootindex.app.data.log.DebugLog
 import com.rootindex.app.data.flash.Flasher
+import com.rootindex.app.data.local.LocalRoot
 import com.rootindex.app.data.patch.BootPatcher
 import com.rootindex.app.data.usb.BootImageFetcher
 import com.rootindex.app.data.usb.BootloaderUnlock
@@ -173,6 +174,41 @@ data class ConsoleState(
     val ok: Boolean = true
 )
 
+/**
+ * IDLE       nothing started
+ * CHECKING   asking `su` for root right now
+ * NO_ROOT    the phone did not grant it
+ * READY      root works and a partition to patch was found
+ * BACKING_UP reading that partition into the app's own storage
+ * BACKED_UP  a checked copy is in hand; patching can start
+ * PATCHING   running the patch tool on this same phone
+ * PATCHED    a patched image is in hand; writing it can start
+ * FLASHING   writing it to the live partition, then reading it back to confirm
+ * DONE       the write was confirmed; a restart is the last step
+ * FAILED     something above did not go through; [LocalRootState.failure] says what
+ */
+enum class LocalPhase { IDLE, CHECKING, NO_ROOT, READY, BACKING_UP, BACKED_UP, PATCHING, PATCHED, FLASHING, DONE, FAILED }
+
+/** Patching and writing this same phone's own boot partition through root it already has. No cable involved. */
+data class LocalRootState(
+    val phase: LocalPhase = LocalPhase.IDLE,
+    val target: LocalRoot.Target? = null,
+    val backupFile: File? = null,
+    val backupSha256: String? = null,
+    val patchedFile: File? = null,
+    val patchedSha256: String? = null,
+    val keepVerity: Boolean = true,
+    val keepForceEncrypt: Boolean = true,
+    /** Latest line shown while a step is working. */
+    val line: String? = null,
+    val failure: String? = null,
+    /** Raw detail under a failure, such as what `su` printed. */
+    val detail: String? = null,
+    val log: String? = null,
+    val saveMessage: String? = null,
+    val rebootMessage: String? = null
+)
+
 class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private val usb = UsbFastbootManager(app)
@@ -210,6 +246,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         private set
 
     var manager by mutableStateOf(ManagerState())
+        private set
+
+    var local by mutableStateOf(LocalRootState())
         private set
 
     private var lastSerial: String? = null
@@ -863,6 +902,223 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
         }
+    }
+
+    // ---- On-device root (no cable, no second phone) ----
+
+    private fun localDir(): File = File(getApplication<Application>().filesDir, "local").apply { mkdirs() }
+
+    /** Asks `su` for root on this phone, then looks for the partition to patch. */
+    fun checkLocalRoot() {
+        if (local.phase == LocalPhase.CHECKING) return
+        local = LocalRootState(phase = LocalPhase.CHECKING, line = "Asking for root access")
+        viewModelScope.launch {
+            val rooted = withContext(Dispatchers.IO) {
+                try {
+                    LocalRoot.hasRoot()
+                } catch (_: Exception) {
+                    false
+                }
+            }
+            if (!rooted) {
+                local = LocalRootState(
+                    phase = LocalPhase.NO_ROOT,
+                    failure = "This phone did not grant root to the app. Check the root manager's prompt or its " +
+                        "app list, allow Root Index, and try again."
+                )
+                return@launch
+            }
+            val target = withContext(Dispatchers.IO) {
+                try {
+                    LocalRoot.detectTarget()
+                } catch (_: Exception) {
+                    null
+                }
+            }
+            local = if (target?.size == null) {
+                LocalRootState(
+                    phase = LocalPhase.FAILED,
+                    failure = "Root works, but this phone's boot partition could not be found or sized."
+                )
+            } else {
+                LocalRootState(phase = LocalPhase.READY, target = target)
+            }
+        }
+    }
+
+    /** Reads the live partition into the app's own storage. Required before patching: there is no other backup. */
+    fun backupLocalBoot() {
+        val target = local.target ?: return
+        if (local.phase != LocalPhase.READY && local.phase != LocalPhase.FAILED) return
+        local = local.copy(
+            phase = LocalPhase.BACKING_UP, line = "Reading ${target.partition} from this phone",
+            failure = null, detail = null
+        )
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                try {
+                    LocalRoot.backup(target, File(localDir(), "stock_${target.partition}.img"))
+                } catch (e: Exception) {
+                    LocalRoot.ReadResult.Failed("Reading the partition failed: ${e.message ?: e.javaClass.simpleName}", null)
+                }
+            }
+            local = when (result) {
+                is LocalRoot.ReadResult.Done -> local.copy(
+                    phase = LocalPhase.BACKED_UP, line = null,
+                    backupFile = result.file, backupSha256 = result.sha256
+                )
+                is LocalRoot.ReadResult.Failed -> local.copy(
+                    phase = LocalPhase.FAILED, line = null, failure = result.reason, detail = result.detail
+                )
+            }
+        }
+    }
+
+    /** Writes a copy of the backup to a place the person chose, same as the cable flow's own backup button. */
+    fun saveLocalBackupCopy(uri: Uri) {
+        val file = local.backupFile ?: return
+        viewModelScope.launch {
+            val message = withContext(Dispatchers.IO) {
+                try {
+                    val sink = getApplication<Application>().contentResolver.openOutputStream(uri)
+                        ?: throw IOException("The destination could not be opened")
+                    sink.use { out -> file.inputStream().use { it.copyTo(out) } }
+                    "Copy saved."
+                } catch (e: Exception) {
+                    "Could not save the copy: ${e.message ?: e.javaClass.simpleName}"
+                }
+            }
+            local = local.copy(saveMessage = message)
+        }
+    }
+
+    fun setLocalPatchOptions(keepVerity: Boolean, keepForceEncrypt: Boolean) {
+        if (local.phase == LocalPhase.PATCHING) return
+        local = local.copy(keepVerity = keepVerity, keepForceEncrypt = keepForceEncrypt)
+    }
+
+    /** Patches the checked backup, the same tool and script the cable flow uses, run on this same phone. */
+    fun startLocalPatch() {
+        val target = local.target ?: return
+        val stock = local.backupFile ?: return
+        val stockSha = local.backupSha256 ?: return
+        if (local.phase != LocalPhase.BACKED_UP && local.phase != LocalPhase.FAILED) return
+
+        val options = local.copy(phase = LocalPhase.PATCHING, line = "Checking the backup", failure = null, detail = null, log = null)
+        local = options
+        viewModelScope.launch {
+            val outcome = withContext(Dispatchers.IO) {
+                try {
+                    if (!stock.isFile) return@withContext options.localFailed("The backup is no longer there.")
+                    if (LocalRoot.sha256(stock) != stockSha) {
+                        return@withContext options.localFailed("The backup changed after it was read. Read it again.")
+                    }
+                    val hasVbmeta = LocalRoot.hasVbmeta()
+                    val out = File(localDir(), "patched_${target.partition}.img")
+                    val result = patcher.patch(
+                        stock,
+                        BootPatcher.Options(options.keepVerity, options.keepForceEncrypt, !hasVbmeta),
+                        out
+                    ) { line ->
+                        if (line.isNotBlank()) viewModelScope.launch {
+                            if (local.phase == LocalPhase.PATCHING) local = local.copy(line = line)
+                        }
+                    }
+                    when (result) {
+                        is BootPatcher.Result.Failed -> options.localFailed(result.reason, result.log)
+                        is BootPatcher.Result.Done -> {
+                            val size = result.output.length()
+                            if (target.size != null && size > target.size) {
+                                result.output.delete()
+                                options.localFailed("The patched image is larger than the ${target.partition} partition.", result.log)
+                            } else {
+                                options.copy(
+                                    phase = LocalPhase.PATCHED, line = null,
+                                    patchedFile = result.output,
+                                    patchedSha256 = LocalRoot.sha256(result.output),
+                                    log = result.log
+                                )
+                            }
+                        }
+                    }
+                } catch (e: Exception) {
+                    options.localFailed("Patching failed: ${e.message ?: e.javaClass.simpleName}")
+                }
+            }
+            local = outcome
+        }
+    }
+
+    private fun LocalRootState.localFailed(reason: String, log: String? = null) =
+        copy(phase = LocalPhase.FAILED, line = null, failure = reason, log = log)
+
+    fun saveLocalPatchedCopy(uri: Uri) {
+        val file = local.patchedFile ?: return
+        viewModelScope.launch {
+            val message = withContext(Dispatchers.IO) {
+                try {
+                    val sink = getApplication<Application>().contentResolver.openOutputStream(uri)
+                        ?: throw IOException("The destination could not be opened")
+                    sink.use { out -> file.inputStream().use { it.copyTo(out) } }
+                    "Copy saved."
+                } catch (e: Exception) {
+                    "Could not save the copy: ${e.message ?: e.javaClass.simpleName}"
+                }
+            }
+            local = local.copy(saveMessage = message)
+        }
+    }
+
+    /**
+     * Writes the patched image to the live partition, then reads it back to confirm. Nothing here can
+     * fall back to a cable: a bad write on a locked bootloader may not be recoverable, which is why a
+     * checked backup is required before this can be called (see [backupLocalBoot]).
+     */
+    fun startLocalFlash() {
+        val target = local.target ?: return
+        val patched = local.patchedFile ?: return
+        val sha = local.patchedSha256 ?: return
+        if (local.phase != LocalPhase.PATCHED && local.phase != LocalPhase.FAILED) return
+        local = local.copy(phase = LocalPhase.FLASHING, line = "Writing ${target.partition}", failure = null, detail = null)
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                try {
+                    LocalRoot.write(target, patched, sha)
+                } catch (e: Exception) {
+                    LocalRoot.WriteResult.Failed("Writing failed: ${e.message ?: e.javaClass.simpleName}", null)
+                }
+            }
+            local = when (result) {
+                LocalRoot.WriteResult.Done -> local.copy(phase = LocalPhase.DONE, line = null)
+                is LocalRoot.WriteResult.Failed -> local.copy(
+                    phase = LocalPhase.FAILED, line = null, failure = result.reason, detail = result.detail
+                )
+            }
+        }
+    }
+
+    fun rebootLocalDevice() {
+        viewModelScope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                try {
+                    LocalRoot.reboot()
+                } catch (_: Exception) {
+                    false
+                }
+            }
+            local = local.copy(
+                rebootMessage = if (ok) {
+                    "The phone is restarting. Reopen the app afterwards to check that root works."
+                } else {
+                    "The phone did not confirm the restart. Restart it by hand."
+                }
+            )
+        }
+    }
+
+    fun resetLocalRoot() {
+        if (local.phase in setOf(LocalPhase.CHECKING, LocalPhase.BACKING_UP, LocalPhase.PATCHING, LocalPhase.FLASHING)) return
+        local = LocalRootState()
     }
 
     // ---- Console ----

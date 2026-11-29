@@ -22,6 +22,7 @@ import com.rootindex.app.ui.ConnectScreen
 import com.rootindex.app.ui.ConsoleScreen
 import com.rootindex.app.ui.FlashScreen
 import com.rootindex.app.ui.InfoScreen
+import com.rootindex.app.ui.LocalRootScreen
 import com.rootindex.app.ui.PatchScreen
 import com.rootindex.app.ui.RootTab
 import com.rootindex.app.ui.RootTheme
@@ -34,7 +35,7 @@ import com.rootindex.app.ui.appBackground
  * TABS is the two-tab home (Home / Settings, bottom nav visible). Everything else is a full-screen
  * step reached from one of the two tabs, with its own back arrow and no bottom nav.
  */
-private enum class Page { TABS, ABOUT, UNLOCK, BOOT_IMAGE, PATCH, FLASH, VERIFY, CONSOLE, BRANDS }
+private enum class Page { TABS, ABOUT, UNLOCK, BOOT_IMAGE, PATCH, FLASH, VERIFY, CONSOLE, BRANDS, LOCAL_ROOT }
 
 class MainActivity : ComponentActivity() {
     private val vm: MainViewModel by viewModels()
@@ -55,7 +56,7 @@ class MainActivity : ComponentActivity() {
                             page = Page.TABS
                             tab = RootTab.SETTINGS
                         }
-                        Page.UNLOCK, Page.BOOT_IMAGE -> page = Page.TABS
+                        Page.UNLOCK, Page.BOOT_IMAGE, Page.LOCAL_ROOT -> page = Page.TABS
                         Page.TABS -> tab = RootTab.HOME
                     }
                 }
@@ -71,11 +72,13 @@ class MainActivity : ComponentActivity() {
                             Page.VERIFY -> VerifyScreen(vm, onBack = { page = Page.FLASH }, onDone = { page = Page.TABS })
                             Page.CONSOLE -> ConsoleScreen(vm, onBack = { page = Page.TABS; tab = RootTab.SETTINGS })
                             Page.BRANDS -> BrandScreen(onBack = { page = Page.TABS; tab = RootTab.SETTINGS })
+                            Page.LOCAL_ROOT -> LocalRootScreen(vm, onBack = { page = Page.TABS })
                             Page.TABS -> when (tab) {
                                 RootTab.HOME -> ConnectScreen(
                                     vm,
                                     onUnlock = { page = Page.UNLOCK },
-                                    onBootImage = { page = Page.BOOT_IMAGE }
+                                    onBootImage = { page = Page.BOOT_IMAGE },
+                                    onLocalRoot = { page = Page.LOCAL_ROOT }
                                 )
                                 RootTab.SETTINGS -> SettingsScreen(
                                     onAbout = { page = Page.ABOUT },
