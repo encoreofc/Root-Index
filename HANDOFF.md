@@ -56,6 +56,13 @@ Android app `com.rootindex.app` (GPL-3.0)। কাজ: ফোন root করা
 - **Accessibility/global:** টাচ টার্গেট ≥ ৪৮dp, টেক্সট কনট্রাস্ট AA, রং ছাড়াও লেখা/আকৃতিতে অবস্থা বোঝা যায়, back/chevron আইকন RTL-এ উল্টে যায়।
 - **যাচাই:** এই sandbox-এ kotlinc ছিল না, তাই **compile হয়নি**; শুধু brace/paren মেলানো আর হাতে পড়া হয়েছে। প্রথমে CI চালিয়ে compile error থাকলে ঠিক করতে হবে। আসল ফোনে haptic ও চেহারা দেখা হয়নি।
 
+## Step 5 — riod: অ্যাপের নিজের root daemon (২৯ নভেম্বর ২০২৬)
+Owner-এর সিদ্ধান্ত: অ্যাপ নিজের root কমান্ডের জন্য Magisk-এর `su` না ডেকে বুটে একবার চালু হওয়া ছোট C daemon `riod` ব্যবহার করবে। শুধু আগে থেকে root করা (unlocked+flashed) ফোনে কাজ করবে। Magisk-এর boot-patch/SELinux আর অন্য অ্যাপের root আগের মতোই।
+- **ধাপ ১ (সোর্স, sandbox-এ ৪৭টা টেস্ট পাস, ASAN/UBSAN সহ):** `app/src/main/cpp/riod.c`। abstract socket `rootindex.riod.v1`, প্রোটোকল ফাইলের মাথার কমেন্টে (REQ_PING/REQ_RUN, status byte 0x00 denied / 0x01 ok / 0x02 protocol / 0x03 fail, শেষে `0xFF + exit code` ফ্রেম)। caller চেনা হয় SO_PEERCRED দিয়ে। admin থাকে `/data/adb/riod/admin` ফাইলে (`uid package`), আর `/data/system/packages.list`-এ package+uid মিললে তবেই বৈধ। `riod set-admin <uid> <pkg>`, `riod clear-admin`, `riod serve [-f]`।
+- **ধাপ ২ (build):** `app/build.gradle.kts`-এ `BuildRiodTask` NDK `27.2.12479018`-এর clang দিয়ে arm64 `libriod.so` (আসলে PIE executable) বানায়; workflow-তে `sdkmanager` দিয়ে ওই NDK আগে নামানো হয় আর APK-তে ELF যাচাই হয়। **CI-তে এখনো চলেনি।**
+- **বাকি ধাপ:** (৩) `RiodSetup.kt`: APK-র `libriod.so` `/data/adb/riod/riod`-এ কপি, `service.d` স্ক্রিপ্ট বসানো, `set-admin` চালানো (Magisk su দিয়ে, একবার); (৪) Kotlin client (abstract socket-এ কথা বলা); (৫) অ্যাপের নিজের root কল `su -c` থেকে riod-এ সরানো।
+- **অযাচাইকৃত:** আসল ফোনে চালানো, bionic/NDK compile, SELinux এই socket-এ connect করতে দেয় কিনা, ফোনের `packages.list` ফরম্যাট। জানা সীমা: RootIndex uninstall করে একই package name দিয়ে অন্য key-র অ্যাপ একই uid পেলে সে root পাবে (পরে signature মিলিয়ে বন্ধ করা যাবে)।
+
 ## পরীক্ষার অবস্থা
 - `apk_trust.py`: apksig সোর্স দিয়ে sign করা test APK এবং `package.rs`-এর `read_certificate` (হুবহু কপি) দিয়ে পাস।
 - `RootShell`, `SuPolicies`, `LocalRoot`, `RootCheck`: kotlinc 2.0.21 + নকল `su` দিয়ে পাস।
