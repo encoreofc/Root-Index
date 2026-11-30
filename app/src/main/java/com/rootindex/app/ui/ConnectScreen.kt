@@ -188,7 +188,7 @@ private fun TempBlocked(vm: MainViewModel) {
             )
         }
     }
-    PrimaryButton("Use permanent root instead", I.Anchor) { vm.setMode(RootMode.PERMANENT) }
+    PrimaryButton("Use permanent root instead", I.Anchor) { vm.chooseMode(RootMode.PERMANENT) }
 }
 
 @Composable

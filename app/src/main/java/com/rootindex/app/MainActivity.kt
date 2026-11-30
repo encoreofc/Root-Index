@@ -127,8 +127,8 @@ class MainActivity : ComponentActivity() {
                                 Page.TABS -> when (tab) {
                                     RootTab.HOME -> HomeScreen(
                                         home,
-                                        onTemporary = { vm.setMode(RootMode.TEMPORARY); page = Page.CABLE },
-                                        onPermanentCable = { vm.setMode(RootMode.PERMANENT); page = Page.CABLE },
+                                        onTemporary = { vm.chooseMode(RootMode.TEMPORARY); page = Page.CABLE },
+                                        onPermanentCable = { vm.chooseMode(RootMode.PERMANENT); page = Page.CABLE },
                                         onPermanentLocal = { page = Page.LOCAL_ROOT }
                                     )
                                     RootTab.SUPERUSER -> SuperuserScreen()

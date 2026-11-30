@@ -267,7 +267,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     var bootOnceSent by mutableLongStateOf(0L)
         private set
 
-    fun setMode(value: RootMode) {
+    fun chooseMode(value: RootMode) {
         if (flash.phase == FlashPhase.WORKING || bootOnce.phase == BootOncePhase.WORKING) return
         mode = value
     }
