@@ -16,6 +16,7 @@ import com.rootindex.app.data.adb.RootCheck
 import com.rootindex.app.data.boot.BootImageCheck
 import com.rootindex.app.data.console.ConsoleCommand
 import com.rootindex.app.data.log.DebugLog
+import com.rootindex.app.data.flash.BootOnce
 import com.rootindex.app.data.flash.Flasher
 import com.rootindex.app.data.local.LocalRoot
 import com.rootindex.app.data.patch.BootPatcher
@@ -25,9 +26,11 @@ import com.rootindex.app.data.usb.FastbootClient
 import com.rootindex.app.data.usb.UsbFastbootManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
+import kotlin.coroutines.resume
 
 enum class ConnectStatus { WAITING_FOR_CABLE, NEEDS_PERMISSION, CONNECTING, CONNECTED, ERROR }
 
@@ -144,6 +147,21 @@ data class FlashState(
     val rebootMessage: String? = null
 )
 
+/** Temporary root starts the phone once from the patched image; permanent root writes it. */
+enum class RootMode { TEMPORARY, PERMANENT }
+
+enum class BootOncePhase { IDLE, WORKING, DONE, FAILED }
+
+data class BootOnceState(
+    val phase: BootOncePhase = BootOncePhase.IDLE,
+    val stage: String? = null,
+    val total: Long = 0L,
+    val failure: String? = null,
+    val reply: String? = null,
+    /** Soft note under a finished start, such as "the phone closed the link before it answered". */
+    val note: String? = null
+)
+
 enum class VerifyPhase { IDLE, WORKING, DONE, FAILED }
 
 data class VerifyState(
@@ -239,6 +257,21 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     var flashSent by mutableLongStateOf(0L)
         private set
 
+    /** Which of the two flows the person chose on Home. */
+    var mode by mutableStateOf(RootMode.PERMANENT)
+        private set
+
+    var bootOnce by mutableStateOf(BootOnceState())
+        private set
+
+    var bootOnceSent by mutableLongStateOf(0L)
+        private set
+
+    fun setMode(value: RootMode) {
+        if (flash.phase == FlashPhase.WORKING || bootOnce.phase == BootOncePhase.WORKING) return
+        mode = value
+    }
+
     var verify by mutableStateOf(VerifyState())
         private set
 
@@ -258,6 +291,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         get() = when {
             unlock.phase == UnlockPhase.WAITING || unlock.phase == UnlockPhase.AWAITING -> WizardStep.UNLOCK
             verify.phase != VerifyPhase.IDLE -> WizardStep.VERIFY
+            bootOnce.phase != BootOncePhase.IDLE -> WizardStep.FLASH
             flash.phase != FlashPhase.IDLE -> WizardStep.FLASH
             ui.status != ConnectStatus.CONNECTED -> WizardStep.CONNECT
             ui.device?.isUnlocked == true ->
@@ -273,7 +307,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Looks for a phone already sitting in fastboot mode and connects to it if found. */
     fun scan() {
         // Any USB event triggers a scan. Reopening the link in the middle of a write would cut it off.
-        if (flash.phase == FlashPhase.WORKING) return
+        if (flash.phase == FlashPhase.WORKING || bootOnce.phase == BootOncePhase.WORKING) return
         val device = usb.findFastbootDevice()
         if (device == null) {
             disconnectClient()
@@ -319,6 +353,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 bootProgress = 0L
                 clearPatch()
                 flash = FlashState()
+                bootOnce = BootOnceState()
                 verify = VerifyState()
                 manager = ManagerState()
             } else {
@@ -683,7 +718,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun imagesInUse(): Boolean =
-        patch.phase == PatchPhase.WORKING || flash.phase == FlashPhase.WORKING
+        patch.phase == PatchPhase.WORKING || flash.phase == FlashPhase.WORKING || bootOnce.phase == BootOncePhase.WORKING
 
     // ---- Flash step ----
 
@@ -766,6 +801,57 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (flash.phase == FlashPhase.WORKING) return
         flashSent = 0L
         flash = FlashState()
+    }
+
+    // ---- Temporary root: start once from the patched image ----
+
+    /** Sends the patched image and starts the phone from it, without writing anything. The screen asks first. */
+    fun startBootOnce() {
+        val c = client ?: return
+        if (console.running != null) return
+        if (imagesInUse() || bootImage.phase != BootPhase.DONE || ui.status != ConnectStatus.CONNECTED) return
+        val image = patch.output ?: return
+        val partition = patch.partition ?: return
+        val sha = patch.sha256 ?: return
+
+        bootOnceSent = 0L
+        verify = VerifyState()
+        bootOnce = BootOnceState(phase = BootOncePhase.WORKING, stage = "Starting", total = image.length())
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                var sent = 0L
+                BootOnce.run(
+                    c, image, partition, sha,
+                    onStage = { stage -> viewModelScope.launch {
+                        if (bootOnce.phase == BootOncePhase.WORKING) bootOnce = bootOnce.copy(stage = stage)
+                    } },
+                    onBytes = { n -> sent += n; bootOnceSent = sent }
+                )
+            }
+            DebugLog.add(
+                "boot once $partition: " + when (result) {
+                    is BootOnce.Result.Done -> "done"
+                    is BootOnce.Result.Failed -> "failed: ${result.reason}"
+                }
+            )
+            when (result) {
+                is BootOnce.Result.Done ->
+                    bootOnce = bootOnce.copy(phase = BootOncePhase.DONE, stage = null, note = result.note)
+                is BootOnce.Result.Failed -> {
+                    bootOnce = bootOnce.copy(
+                        phase = BootOncePhase.FAILED, stage = null, failure = result.reason, reply = result.reply
+                    )
+                    // The link may be out of step after a broken transfer; open it afresh.
+                    scan()
+                }
+            }
+        }
+    }
+
+    fun resetBootOnce() {
+        if (bootOnce.phase == BootOncePhase.WORKING) return
+        bootOnceSent = 0L
+        bootOnce = BootOnceState()
     }
 
     // ---- Reboot & verify step ----
@@ -1128,6 +1214,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Why commands cannot run right now, or null when they can. */
     fun consoleBlocked(): String? = when {
         flash.phase == FlashPhase.WORKING -> "Flashing is running. Commands are paused until it ends."
+        bootOnce.phase == BootOncePhase.WORKING -> "The phone is being started. Commands are paused until it ends."
         patch.phase == PatchPhase.WORKING -> "Patching is running. Commands are paused until it ends."
         bootImage.phase == BootPhase.WORKING -> "The boot image step is busy. Commands are paused until it ends."
         unlock.phase == UnlockPhase.WAITING -> "Unlock is waiting for the phone. Commands are paused."
@@ -1215,6 +1302,63 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun finished(command: ConsoleCommand, output: String, ok: Boolean) =
         ConsoleState(resultTitle = command.title, output = output, ok = ok)
+
+    // ---- Terminal ----
+
+    /** True while a phone in fastboot mode is connected and nothing else is using the cable. */
+    val fastbootReady: Boolean
+        get() = client != null && ui.status == ConnectStatus.CONNECTED
+
+    /** Sends one already-translated fastboot command and returns (ok, text). Blocking work runs off the main thread. */
+    suspend fun terminalFastboot(wire: String): Pair<Boolean, String> {
+        val c = client
+        if (c == null || ui.status != ConnectStatus.CONNECTED) {
+            return false to "No phone in fastboot mode. Put it in fastboot and connect the cable."
+        }
+        consoleBlocked()?.let { return false to it }
+        return withContext(Dispatchers.IO) {
+            try {
+                val reply = c.sendCommand(wire, CONSOLE_TIMEOUT_MS, CONSOLE_MAX_PACKETS)
+                val text = (reply.info + reply.message).filter { it.isNotBlank() }.joinToString("\n")
+                reply.okay to text.ifBlank { if (reply.okay) "OKAY" else "FAIL" }
+            } catch (e: Exception) {
+                false to "USB error: ${e.message ?: e.javaClass.simpleName}"
+            }
+        }
+    }
+
+    /** Runs one shell command on a started phone over USB debugging and returns (ok, text). */
+    suspend fun terminalAdb(command: String): Pair<Boolean, String> {
+        consoleBlocked()?.let { return false to it }
+        val device = usb.findAdbDevice() ?: return false to "No phone with USB debugging was found."
+        val granted = if (usb.hasPermission(device)) {
+            true
+        } else {
+            suspendCancellableCoroutine<Boolean> { cont ->
+                usb.requestPermission(device) { ok -> if (cont.isActive) cont.resume(ok) }
+            }
+        }
+        if (!granted) return false to "USB permission was not granted."
+        val restarts = command.trim().startsWith("reboot")
+        return withContext(Dispatchers.IO) {
+            var connected = false
+            try {
+                withAdb(device, onApprovalNeeded = { DebugLog.add("adb: waiting for approval on the target phone") }) { adb ->
+                    connected = true
+                    DebugLog.add("adb > $command")
+                    val output = adb.shell(command).trim()
+                    DebugLog.add("adb < ${output.lineSequence().firstOrNull().orEmpty()}")
+                    true to output
+                }
+            } catch (e: Exception) {
+                if (connected && restarts) {
+                    true to "Restart requested. The link closed before a reply, which is normal on restart."
+                } else {
+                    false to (e.message ?: e.javaClass.simpleName)
+                }
+            }
+        }
+    }
 
     private fun disconnectClient() {
         client?.close()

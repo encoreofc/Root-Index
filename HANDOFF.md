@@ -63,6 +63,16 @@ Owner-এর সিদ্ধান্ত: অ্যাপ নিজের root �
 - **বাকি ধাপ:** (৩) `RiodSetup.kt`: APK-র `libriod.so` `/data/adb/riod/riod`-এ কপি, `service.d` স্ক্রিপ্ট বসানো, `set-admin` চালানো (Magisk su দিয়ে, একবার); (৪) Kotlin client (abstract socket-এ কথা বলা); (৫) অ্যাপের নিজের root কল `su -c` থেকে riod-এ সরানো।
 - **অযাচাইকৃত:** আসল ফোনে চালানো, bionic/NDK compile, SELinux এই socket-এ connect করতে দেয় কিনা, ফোনের `packages.list` ফরম্যাট। জানা সীমা: RootIndex uninstall করে একই package name দিয়ে অন্য key-র অ্যাপ একই uid পেলে সে root পাবে (পরে signature মিলিয়ে বন্ধ করা যাবে)।
 
+## Step 6 — iOS-স্টাইল নতুন UI, Home, Temp/Permanent, Terminal (৩০ নভেম্বর ২০২৬)
+root-এর মূল logic (data/su, data/patch, Flasher, daemon) ছোঁয়া হয়নি। **এই sandbox-এ kotlinc/gradle ছিল না: কিছুই compile হয়নি। প্রথমে CI চালাতে হবে।**
+- **ডিজাইন:** `ui/Theme.kt` iOS grouped look (ধূসর পেজ, সাদা কার্ড, নীল tint), light/dark/system (Settings → Appearance)। সব রং `C.*` getter, `C.dark` পড়ে। `ui/Components.kt` হাতে আঁকা iOS বাটন/segmented/tab bar, ripple নেই, press-এ dim+scale, haptic আগের মতো।
+- **SVG দৃশ্য:** `ui/Art.kt`, প্রতি ধাপের জন্য path-data দিয়ে আঁকা ছবি (240x140)। `StepIndicator` এখন ছবি + ধাপের pill দেখায়, তাই পুরোনো স্ক্রিনগুলো কোড না বদলেই নতুন চেহারা পেয়েছে।
+- **Home (`ui/HomeScreen.kt`, `HomeViewModel.kt`):** এই ফোনের তথ্য (`data/device/HostDevice.kt`, root ছাড়া) + root আছে কিনা (`RootProbe.kt`: `su -c id` uid=0 হলে তবেই Rooted; Magisk/KernelSU/APatch চেনে)। নিচে শুধু দুটো কার্ড: Temporary, Permanent। ধাপ নেই; চাপলে ফ্লো খোলে। Permanent চাপলে sheet: "Another phone" (cable) বা "This phone" (LocalRoot)।
+- **Temporary root:** নতুন `data/flash/BootOnce.kt`: patched image upload করে fastboot `boot` কমান্ড, কিছু লেখে না। শুধু `boot` partition-এ চলে; `init_boot`-ওয়ালা ফোনে ConnectScreen আগেই জানিয়ে Permanent-এ পাঠায়। অনেক ফোন `fastboot boot` বন্ধ রাখে। **আসল ফোনে চলেনি।** ViewModel-এ `mode`, `bootOnce`, `startBootOnce()`; স্ক্রিন `BootOnceScreen.kt`।
+- **Terminal (ট্যাব):** `TerminalViewModel.kt`, `data/terminal/*`, `ui/TerminalScreen.kt`। চার মোড: Shell, Root (persistent `sh`, cd/ভেরিয়েবল থাকে, Ctrl-C = `pkill -P`), Fastboot (cable, `getvar all` ইত্যাদি), ADB (cable)। history (সংরক্ষিত), key bar, `help/clear/history/log`। PTY নেই, তাই vi/top চলে না। বিপজ্জনক কমান্ডে (erase, flashing lock, rm -rf /system, dd of=/dev/…) নিশ্চিতকরণ। পুরোনো Console স্ক্রিন সরানো হয়েছে (`ConsoleCommand`/VM-এর `runConsole` পড়ে আছে, ব্যবহার নেই)।
+- **MainActivity:** edge-to-edge, 4 ট্যাব (Home/Superuser/Terminal/Settings), কীবোর্ড খোলা থাকলে Terminal-এ tab bar লুকায়।
+- **জানা ঝুঁকি / পরের কাজ:** (১) compile error থাকতে পারে, বিশেষ করে `KeyboardOptions(autoCorrectEnabled=…)` ও `ModalBottomSheet`। (২) Unlock/BootImage/Patch/Flash/Verify স্ক্রিনে বাটন এখনো স্ক্রল-এর ভেতরে, নিচে আটকানো নয়। (৩) UI শুধু ইংরেজি; strings.xml-এ সরানো বাকি। (৪) Home খুললে একবার `su` ডাকে; অন্য manager prompt দিতে পারে।
+
 ## পরীক্ষার অবস্থা
 - `apk_trust.py`: apksig সোর্স দিয়ে sign করা test APK এবং `package.rs`-এর `read_certificate` (হুবহু কপি) দিয়ে পাস।
 - `RootShell`, `SuPolicies`, `LocalRoot`, `RootCheck`: kotlinc 2.0.21 + নকল `su` দিয়ে পাস।

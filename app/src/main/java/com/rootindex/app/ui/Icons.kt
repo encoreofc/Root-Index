@@ -62,4 +62,14 @@ object I {
     val Bolt by lazy { icon("bolt", "M13 2.5 L5 13.5 H11 L10 21.5 L19 10 H13 Z") }
     val Vibrate by lazy { icon("vibrate", "M9.5 4 H14.5 A1.5 1.5 0 0 1 16 5.5 V18.5 A1.5 1.5 0 0 1 14.5 20 H9.5 A1.5 1.5 0 0 1 8 18.5 V5.5 A1.5 1.5 0 0 1 9.5 4 Z M4.5 9 V15 M19.5 9 V15 M2 11 V13 M22 11 V13") }
     val Anchor by lazy { icon("anchor", "M12 3 A2.5 2.5 0 1 1 11.99 3 Z M12 8 V21 M4 13 C4 17.5 7.5 21 12 21 C16.5 21 20 17.5 20 13 M8.5 11.5 H15.5") }
+    val BackChevron by lazy { icon("back_chevron", "M15 5 L8 12 L15 19", 2.6f, mirror = true) }
+    val Refresh by lazy { icon("refresh", "M20 11 A8 8 0 1 0 18.2 16.4 M20 4 V11 H13") }
+    val Copy by lazy { icon("copy", "M9 9 H18 A2 2 0 0 1 20 11 V18 A2 2 0 0 1 18 20 H11 A2 2 0 0 1 9 18 Z M15 9 V6 A2 2 0 0 0 13 4 H6 A2 2 0 0 0 4 6 V13 A2 2 0 0 0 6 15 H9") }
+    val Trash by lazy { icon("trash", "M4 7 H20 M9 7 V4.5 H15 V7 M6.5 7 L7.5 20 H16.5 L17.5 7 M10 11 V16 M14 11 V16") }
+    val Clock by lazy { icon("clock", "M12 3 A9 9 0 1 1 11.99 3 Z M12 7 V12 L15.5 14") }
+    val Send by lazy { icon("send", "M12 19 V5 M6 11 L12 5 L18 11", 2.6f) }
+    val Moon by lazy { icon("moon", "M20 14.5 A8.5 8.5 0 1 1 9.5 4 A7 7 0 0 0 20 14.5 Z") }
+    val Infinity by lazy { icon("infinity", "M7 9 C3.5 9 3.5 15 7 15 C10.5 15 13.5 9 17 9 C20.5 9 20.5 15 17 15 C13.5 15 10.5 9 7 9") }
+    val TerminalOn by lazy { icon("terminal_on", "M5 4 H19 A2 2 0 0 1 21 6 V18 A2 2 0 0 1 19 20 H5 A2 2 0 0 1 3 18 V6 A2 2 0 0 1 5 4 Z M7 9 L10 12 L7 15 M12.5 15 H17", 2.4f) }
+    val Wrench by lazy { icon("wrench", "M14.5 6 A4 4 0 0 0 19 11.5 L10 20.5 A2 2 0 0 1 7 20.5 L3.5 17 A2 2 0 0 1 3.5 14 L12.5 5 A4 4 0 0 0 14.5 6 Z") }
 }

@@ -1,41 +1,62 @@
 package com.rootindex.app.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.rootindex.app.ConnectStatus
 import com.rootindex.app.DeviceInfo
 import com.rootindex.app.MainViewModel
+import com.rootindex.app.RootMode
+import com.rootindex.app.data.usb.BootImageFetcher
 
+/**
+ * First stage of both flows: find the other phone over the cable and read it. Opened from Home after
+ * Temporary, or Permanent with "Another phone", has been chosen.
+ */
 @Composable
 fun ConnectScreen(
     vm: MainViewModel,
-    onUnlock: () -> Unit = {},
-    onBootImage: () -> Unit = {},
-    onLocalRoot: () -> Unit = {}
+    onBack: () -> Unit,
+    onUnlock: () -> Unit,
+    onBootImage: () -> Unit
 ) {
     val ui = vm.ui
+    val temp = vm.mode == RootMode.TEMPORARY
+
+    // Temporary root can only start a `boot` image, so find out early which partition this phone needs.
+    LaunchedEffect(ui.status, temp) {
+        if (temp && ui.status == ConnectStatus.CONNECTED) vm.detectBootTarget()
+    }
+    val blocked = temp && vm.bootImage.target?.kind == BootImageFetcher.Kind.INIT_BOOT
+
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        BackButton(onBack)
         StepIndicator(vm.currentStep)
-        ScreenTitle("Root Index", subtitleFor(ui.status))
+        ScreenTitle(if (temp) "Temporary root" else "Permanent root", subtitleFor(ui.status))
 
         when (ui.status) {
             ConnectStatus.WAITING_FOR_CABLE -> WaitingCard()
@@ -46,27 +67,20 @@ fun ConnectScreen(
         }
 
         if (ui.status == ConnectStatus.CONNECTED) {
-            ui.device?.let { UnlockEntry(it, onUnlock, onBootImage) }
+            ui.device?.let {
+                if (blocked) TempBlocked(vm) else UnlockEntry(it, onUnlock, onBootImage)
+            }
         }
 
-        Section("How to put a phone in fastboot mode")
+        Section("Put the other phone in fastboot mode")
         Panel {
-            TextRow(I.Phone, "Power off the target phone")
+            NumberRow(1, "Power off the other phone.")
             Hairline()
-            TextRow(I.Bolt, "Hold Volume Down + Power until the bootloader screen appears (combo varies by brand)")
+            NumberRow(2, "Hold Volume Down + Power until the bootloader screen appears. The keys differ by brand.")
             Hairline()
-            TextRow(I.Usb, "Connect it to this phone with a USB-C cable")
-            Hairline()
-            TextRow(I.Usb, "Not detected? Put a USB OTG adapter on this phone and plug the cable into that")
+            NumberRow(3, "Connect it to this phone with a USB-C cable. If nothing is found, plug the cable into a USB OTG adapter on this phone.")
         }
-
         GhostButton("Scan again") { vm.scan() }
-
-        Section("Already have root on this phone?")
-        Panel {
-            TextRow(I.Shield, "If this phone already answers a root request (temporary root, KernelSU or Magisk), it can patch and write its own boot partition directly, with no cable or second phone.")
-        }
-        GhostButton("Root this phone without a cable") { onLocalRoot() }
     }
 }
 
@@ -82,14 +96,14 @@ private fun subtitleFor(status: ConnectStatus): String = when (status) {
 private fun WaitingCard() {
     Panel {
         Column(
-            Modifier.fillMaxWidth().padding(28.dp),
+            Modifier.fillMaxWidth().padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             IconBadge(I.Usb)
-            Text("Connect your phone", style = T.h2, textAlign = TextAlign.Center)
+            Text("Connect the other phone", style = T.h2, textAlign = TextAlign.Center)
             Text(
-                "Plug in the phone you want to root with a cable. It must already be in fastboot (bootloader) mode.",
+                "It must already be in fastboot (bootloader) mode.",
                 style = T.small,
                 textAlign = TextAlign.Center
             )
@@ -101,9 +115,9 @@ private fun WaitingCard() {
 private fun BusyCard() {
     Panel {
         Column(
-            Modifier.fillMaxWidth().padding(28.dp),
+            Modifier.fillMaxWidth().padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             CircularProgressIndicator(color = C.ink)
             Text("Connecting\u2026", style = T.h2)
@@ -114,7 +128,7 @@ private fun BusyCard() {
 @Composable
 private fun MessageCard(icon: ImageVector, title: String, body: String, isError: Boolean = false) {
     Panel(tint = if (isError) C.bad else null) {
-        Column(Modifier.fillMaxWidth().padding(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             IconBadge(icon, tint = if (isError) C.bad else C.ink)
             Text(title, style = T.h2)
             Text(body, style = T.small)
@@ -148,10 +162,10 @@ private fun DeviceCard(device: DeviceInfo) {
 private fun UnlockEntry(device: DeviceInfo, onUnlock: () -> Unit, onBootImage: () -> Unit) {
     if (device.isUnlocked == true) {
         Panel(tint = C.ok) {
-            Column(Modifier.fillMaxWidth().padding(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 IconBadge(I.Unlock, tint = C.ok)
                 Text("Bootloader unlocked", style = T.h2)
-                Text("This phone is ready for the next step: its boot image.", style = T.small)
+                Text("Ready for the next step: its boot image.", style = T.small)
             }
         }
         PrimaryButton("Get the boot image", I.Chip) { onBootImage() }
@@ -160,11 +174,31 @@ private fun UnlockEntry(device: DeviceInfo, onUnlock: () -> Unit, onBootImage: (
     }
 }
 
+/** This phone keeps its ramdisk in init_boot, so a patched image cannot be started once. */
 @Composable
-private fun TextRow(icon: ImageVector, text: String) {
-    Row(Modifier.fillMaxWidth().padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconBadge(icon)
-        Spacer(Modifier.width(16.dp))
-        Text(text, style = T.small, modifier = Modifier.weight(1f))
+private fun TempBlocked(vm: MainViewModel) {
+    Panel(tint = C.mixed) {
+        Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            IconBadge(I.Info, tint = C.mixed)
+            Text("Temporary root is not possible here", style = T.h2)
+            Text(
+                "This phone keeps its ramdisk in init_boot. That image cannot be started on its own, " +
+                    "so root can only be written permanently.",
+                style = T.small
+            )
+        }
+    }
+    PrimaryButton("Use permanent root instead", I.Anchor) { vm.setMode(RootMode.PERMANENT) }
+}
+
+@Composable
+private fun NumberRow(number: Int, text: String) {
+    Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.Top) {
+        Box(
+            Modifier.size(28.dp).clip(CircleShape).background(C.inkSoft),
+            contentAlignment = Alignment.Center
+        ) { Text("$number", style = T.tag.copy(color = C.ink)) }
+        Spacer(Modifier.width(12.dp))
+        Text(text, style = T.body, modifier = Modifier.weight(1f))
     }
 }

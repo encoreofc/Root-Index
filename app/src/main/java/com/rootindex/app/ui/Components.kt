@@ -1,10 +1,8 @@
 package com.rootindex.app.ui
 
-import android.os.Build
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
-import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -28,23 +26,20 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
@@ -61,12 +56,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.rootindex.app.WizardStep
 
-private val CardShape = RoundedCornerShape(24.dp)
+private val CardShape = RoundedCornerShape(16.dp)
+private val ButtonShape = RoundedCornerShape(14.dp)
 
 /** One short spring for every press: quick, no wobble. */
-private val PressSpring = spring<Float>(dampingRatio = 0.8f, stiffness = Spring.StiffnessMedium)
+private val PressSpring = spring<Float>(dampingRatio = 0.85f, stiffness = Spring.StiffnessMedium)
 
-/** Pure white page. Nothing behind it, nothing on it that is not content. */
+/** True while the Temporary flow is on screen; the stepper then calls the write stage "Boot once". */
+val LocalTempMode = compositionLocalOf { false }
+
+/** The grouped-list page colour. Nothing behind it, nothing on it that is not content. */
 fun Modifier.appBackground(): Modifier = background(C.bg)
 
 // ───────────────────────────── icons, badges, tags ─────────────────────────────
@@ -77,22 +76,22 @@ fun Ico(image: ImageVector, tint: Color = C.muted, size: Dp = 24.dp, modifier: M
 }
 
 /**
- * Icon on a soft grey circle. The circle is always neutral; only the icon may carry a signal colour
- * (green / red / amber), so colour stays small and meaningful.
+ * The Settings-app icon: a small rounded square in the signal or tint colour with a white glyph.
+ * Colour here is the only thing that says what kind of row it is, and the row always has words as well.
  */
 @Composable
 fun IconBadge(image: ImageVector, tint: Color = C.ink) {
     Box(
-        Modifier.size(46.dp).clip(CircleShape).background(C.chip),
+        Modifier.size(36.dp).clip(RoundedCornerShape(9.dp)).background(tint),
         contentAlignment = Alignment.Center
-    ) { Ico(image, tint, 24.dp) }
+    ) { Ico(image, C.onInk, 21.dp) }
 }
 
 /** Neutral pill with a small coloured dot. The word carries the meaning, the dot only backs it up. */
 @Composable
 fun Tag(text: String, color: Color, modifier: Modifier = Modifier) {
     Row(
-        modifier.clip(CircleShape).background(C.chip).padding(horizontal = 12.dp, vertical = 6.dp),
+        modifier.clip(CircleShape).background(C.chip).padding(horizontal = 11.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(Modifier.size(7.dp).clip(CircleShape).background(color))
@@ -101,22 +100,25 @@ fun Tag(text: String, color: Color, modifier: Modifier = Modifier) {
     }
 }
 
+/** iOS large title. */
 @Composable
 fun ScreenTitle(title: String, subtitle: String? = null) {
-    Column(Modifier.padding(start = 4.dp, top = 22.dp, bottom = 6.dp)) {
+    Column(Modifier.padding(start = 4.dp, top = 6.dp, bottom = 2.dp)) {
         Text(title, style = T.title, modifier = Modifier.semantics { heading() })
         if (subtitle != null) Text(subtitle, style = T.small)
     }
 }
 
+/** Small upper-case caption above a group, like a grouped table's header. */
 @Composable
 fun Section(text: String) {
-    Text(text, style = T.section, modifier = Modifier.padding(start = 6.dp, top = 8.dp))
+    Text(text.uppercase(), style = T.section, modifier = Modifier.padding(start = 16.dp, top = 10.dp))
 }
 
+/** Inset separator between rows of one group. */
 @Composable
 fun Hairline() {
-    Box(Modifier.fillMaxWidth().padding(horizontal = 20.dp).height(1.dp).background(C.line))
+    Box(Modifier.fillMaxWidth().padding(start = 16.dp).height(0.5.dp).background(C.line))
 }
 
 // ───────────────────────────── touch, press and haptics ─────────────────────────────
@@ -125,8 +127,9 @@ fun Hairline() {
 enum class Feel { NONE, TICK, CLICK }
 
 /**
- * A tap target that shrinks very slightly while pressed, shows the ripple and gives the haptic tap.
- * Use this instead of a bare clickable so every touch in the app feels the same.
+ * A tap target that dims and shrinks very slightly while pressed, the way iOS controls do, and gives the
+ * haptic tap. There is no ripple: a press is shown by the control itself. Use this instead of a bare
+ * clickable so every touch in the app feels the same.
  */
 fun Modifier.softClick(
     enabled: Boolean = true,
@@ -139,12 +142,14 @@ fun Modifier.softClick(
     val haptics = LocalHaptics.current
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
-    val scale by animateFloatAsState(if (pressed && enabled) pressedScale else 1f, PressSpring, label = "press")
+    val down = pressed && enabled
+    val scale by animateFloatAsState(if (down) pressedScale else 1f, PressSpring, label = "press")
+    val fade by animateFloatAsState(if (down) 0.6f else 1f, PressSpring, label = "fade")
     this
-        .graphicsLayer { scaleX = scale; scaleY = scale }
+        .graphicsLayer { scaleX = scale; scaleY = scale; alpha = fade }
         .clickable(
             interactionSource = source,
-            indication = LocalIndication.current,
+            indication = null,
             enabled = enabled,
             onClickLabel = onClickLabel,
             role = role
@@ -175,24 +180,29 @@ fun Modifier.softToggleable(
     )
 }
 
+/** iOS back control: a chevron and the word, in the tint colour. */
 @Composable
 fun BackButton(onClick: () -> Unit) {
-    Box(
+    Row(
         Modifier
-            .padding(top = 6.dp)
-            .size(48.dp)
-            .clip(CircleShape)
-            .softClick(onClickLabel = "Back", role = Role.Button, onClick = onClick),
-        contentAlignment = Alignment.Center
-    ) { Ico(I.Back, C.text, 26.dp) }
+            .padding(top = 2.dp)
+            .heightIn(min = 48.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .softClick(onClickLabel = "Back", role = Role.Button, onClick = onClick)
+            .padding(end = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Ico(I.BackChevron, C.ink, 28.dp)
+        Text("Back", style = T.body.copy(color = C.ink))
+    }
 }
 
-// ───────────────────────────── glass card ─────────────────────────────
+// ───────────────────────────── grouped card ─────────────────────────────
 
 /**
- * Soft glass card: a faint top-to-bottom milk gradient, a 1 dp hairline edge and a very light drop shadow.
- * On a white page that reads as frosted glass without any blur cost. With [tint] the edge turns into the
- * signal colour (green / red / amber); the fill stays neutral. With [onClick] the whole card is one tap target.
+ * A rounded group on the grey page. Flat, like iOS: no shadow, no gradient. With [tint] a thin outline in
+ * the signal colour (green / red / orange) marks it; with [onClick] the whole card is one tap target that
+ * dims while pressed.
  */
 @Composable
 fun Panel(
@@ -204,44 +214,39 @@ fun Panel(
     val haptics = LocalHaptics.current
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
-    val scale by animateFloatAsState(if (pressed) 0.985f else 1f, PressSpring, label = "panel-press")
+    val fade by animateFloatAsState(if (pressed && onClick != null) 0.6f else 1f, PressSpring, label = "panel-press")
 
-    // Android 8 and 8.1 cannot soften a shadow's colour, so they get a thinner one.
-    val lift = if (Build.VERSION.SDK_INT >= 28) 6.dp else 1.dp
-    val edge: Brush = if (tint != null) SolidColor(tint.copy(alpha = 0.45f))
-    else Brush.verticalGradient(listOf(C.edgeTop, C.edgeBottom))
-
-    var m = modifier.fillMaxWidth()
-    if (onClick != null) m = m.graphicsLayer { scaleX = scale; scaleY = scale }
-    m = m.shadow(lift, CardShape, clip = false, ambientColor = C.shadowAmbient, spotColor = C.shadowSpot)
-        .clip(CardShape)
+    var m = modifier.fillMaxWidth().graphicsLayer { alpha = fade }.clip(CardShape)
     if (onClick != null) {
-        m = m.clickable(
-            interactionSource = source,
-            indication = LocalIndication.current,
-            role = Role.Button
-        ) {
+        m = m.clickable(interactionSource = source, indication = null, role = Role.Button) {
             haptics.tick()
             onClick()
         }
     }
-    Column(
-        m
-            .background(Brush.verticalGradient(listOf(C.glassTop, C.glassBottom)))
-            .border(1.dp, edge, CardShape),
-        content = content
-    )
+    m = m.background(C.card)
+    if (tint != null) m = m.border(1.5.dp, tint.copy(alpha = 0.55f), CardShape)
+    Column(m, content = content)
 }
 
 /**
- * Label above value, so long values (build fingerprint, kernel) wrap cleanly.
+ * A "title left, value right" row. The value is the secondary colour unless [valueColor] says otherwise,
+ * and wraps on its own lines, so a long build fingerprint or kernel string stays readable.
  * [icon] is accepted for source compatibility with existing call sites but is not drawn.
  */
 @Composable
-fun InfoRow(icon: ImageVector, label: String, value: String, valueColor: Color = C.text) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp)) {
-        Text(label, style = T.small)
-        Text(value, style = T.body.copy(color = valueColor, fontWeight = FontWeight.Medium))
+fun InfoRow(icon: ImageVector, label: String, value: String, valueColor: Color = Color.Unspecified) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 13.dp),
+        verticalAlignment = Alignment.Top
+    ) {
+        Text(label, style = T.body, modifier = Modifier.weight(0.4f))
+        Spacer(Modifier.width(12.dp))
+        Text(
+            value,
+            style = T.body.copy(color = if (valueColor == Color.Unspecified) C.muted else valueColor),
+            textAlign = TextAlign.End,
+            modifier = Modifier.weight(0.6f)
+        )
     }
 }
 
@@ -249,14 +254,14 @@ fun InfoRow(icon: ImageVector, label: String, value: String, valueColor: Color =
 @Composable
 fun SettingsRow(icon: ImageVector, title: String, subtitle: String, onClick: () -> Unit) {
     Panel(onClick = onClick) {
-        Row(Modifier.fillMaxWidth().padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
             IconBadge(icon)
-            Spacer(Modifier.width(16.dp))
+            Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
-                Text(title, style = T.h2)
+                Text(title, style = T.body)
                 Text(subtitle, style = T.small)
             }
-            Ico(I.Chevron, C.muted, 22.dp)
+            Ico(I.Chevron, C.muted, 20.dp)
         }
     }
 }
@@ -272,13 +277,13 @@ fun ToggleRow(icon: ImageVector, title: String, subtitle: String, checked: Boole
             Modifier
                 .fillMaxWidth()
                 .toggleable(value = checked, role = Role.Switch, onValueChange = onChange)
-                .padding(18.dp),
+                .padding(14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconBadge(icon)
-            Spacer(Modifier.width(16.dp))
+            Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
-                Text(title, style = T.h2)
+                Text(title, style = T.body)
                 Text(subtitle, style = T.small)
             }
             Spacer(Modifier.width(12.dp))
@@ -290,33 +295,40 @@ fun ToggleRow(icon: ImageVector, title: String, subtitle: String, checked: Boole
 // ───────────────────────────── progress and status ─────────────────────────────
 
 /**
- * Progress through the seven wizard stages: "Step n of 7" on the left, the current stage name on the right,
- * and one segment per stage underneath (filled up to and including the current one).
+ * Header of every step: a drawn scene for the step, "Step n of 7 · name" and one pill per stage
+ * (the current one is the long one). The scenes are vector drawings, see [StepScene].
  */
 @Composable
 fun StepIndicator(current: WizardStep, modifier: Modifier = Modifier) {
     val steps = WizardStep.entries
+    val temp = LocalTempMode.current
     Column(
-        modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 18.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        modifier.fillMaxWidth().padding(top = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text("Step ${current.ordinal + 1} of ${steps.size}", style = T.section)
-            Text(current.label, style = T.section.copy(color = C.text))
-        }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        StepScene(current, temp)
+        Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
             steps.forEach { step ->
+                val now = step == current
                 Box(
                     Modifier
-                        .weight(1f)
-                        .height(4.dp)
+                        .height(6.dp)
+                        .width(if (now) 24.dp else 6.dp)
                         .clip(CircleShape)
                         .background(if (step.ordinal <= current.ordinal) C.ink else C.track)
                 )
             }
         }
+        Text(
+            "Step ${current.ordinal + 1} of ${steps.size}  \u00B7  ${stepLabel(current, temp)}",
+            style = T.section
+        )
     }
 }
+
+fun stepLabel(step: WizardStep, temp: Boolean): String =
+    if (temp && step == WizardStep.FLASH) "Boot once" else step.label
 
 enum class Mark(val word: String) { YES("Yes"), NO("No"), UNKNOWN("Unknown") }
 
@@ -326,30 +338,29 @@ fun Mark.color(): Color = when (this) {
     Mark.UNKNOWN -> C.unknown
 }
 
-/** Status mark: check, cross or question, drawn in the signal colour on a neutral circle. */
+/** Status mark: check, cross or question, as a filled circle in the signal colour. */
 @Composable
-fun StatusMark(mark: Mark, size: Dp = 46.dp) {
-    val color = mark.color()
+fun StatusMark(mark: Mark, size: Dp = 40.dp) {
     val image = when (mark) {
         Mark.YES -> I.Check
         Mark.NO -> I.Close
         Mark.UNKNOWN -> I.Question
     }
     Box(
-        Modifier.size(size).clip(CircleShape).background(C.chip),
+        Modifier.size(size).clip(CircleShape).background(mark.color()),
         contentAlignment = Alignment.Center
-    ) { Ico(image, color, size * 0.5f) }
+    ) { Ico(image, C.onInk, size * 0.5f) }
 }
 
-/** One glass card per check. */
+/** One card per check. */
 @Composable
 fun CheckRow(mark: Mark, title: String, detail: String) {
     Panel {
-        Row(Modifier.fillMaxWidth().padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
             StatusMark(mark)
-            Spacer(Modifier.width(16.dp))
+            Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
-                Text(title, style = T.h2)
+                Text(title, style = T.body)
                 Text(detail, style = T.small)
             }
             Spacer(Modifier.width(10.dp))
@@ -358,51 +369,64 @@ fun CheckRow(mark: Mark, title: String, detail: String) {
     }
 }
 
-// ───────────────────────────── buttons, switch, search ─────────────────────────────
+// ───────────────────────────── buttons, switch, segmented, search ─────────────────────────────
 
-/** The one darkest thing on a screen: the main action. A real Material 3 Button, with a firm haptic click. */
+/**
+ * The one filled button on a screen: the main action. Drawn by hand like an iOS button, a rounded
+ * rectangle in the tint colour that dims and shrinks a little under the finger, with a firm haptic click.
+ * [icon] is accepted for source compatibility; an iOS button is words only.
+ */
 @Composable
 fun PrimaryButton(text: String, icon: ImageVector, enabled: Boolean = true, busy: Boolean = false, onClick: () -> Unit) {
-    val haptics = LocalHaptics.current
-    val source = remember { MutableInteractionSource() }
-    val pressed by source.collectIsPressedAsState()
-    val scale by animateFloatAsState(if (pressed) 0.975f else 1f, PressSpring, label = "primary-press")
-
-    Button(
-        onClick = {
-            haptics.click()
-            onClick()
-        },
-        enabled = enabled && !busy,
-        interactionSource = source,
-        modifier = Modifier
+    Box(
+        Modifier
             .fillMaxWidth()
-            .heightIn(min = 58.dp)
-            .graphicsLayer { scaleX = scale; scaleY = scale },
-        shape = CircleShape,
-        colors = ButtonDefaults.buttonColors(
-            containerColor = C.ink,
-            contentColor = C.onInk,
-            disabledContainerColor = C.chip,
-            disabledContentColor = C.muted
-        )
+            .softClick(enabled = enabled && !busy, role = Role.Button, feel = Feel.CLICK, pressedScale = 0.98f, onClick = onClick)
+            .heightIn(min = 52.dp)
+            .clip(ButtonShape)
+            .background(if (enabled) C.ink else C.chip)
+            .padding(horizontal = 20.dp, vertical = 14.dp),
+        contentAlignment = Alignment.Center
     ) {
-        if (busy) CircularProgressIndicator(Modifier.size(22.dp), color = LocalContentColor.current, strokeWidth = 2.5.dp)
-        else Ico(icon, LocalContentColor.current, 24.dp)
-        Spacer(Modifier.width(12.dp))
-        Text(text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (busy) {
+                CircularProgressIndicator(Modifier.size(20.dp), color = C.onInk, strokeWidth = 2.dp)
+                Spacer(Modifier.width(10.dp))
+            }
+            Text(
+                text,
+                style = TextStyle(
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (enabled) C.onInk else C.muted
+                ),
+                textAlign = TextAlign.Center
+            )
+        }
     }
 }
 
-/** Secondary action as a glass card. */
+/** Secondary action: the tint colour as words on a soft tinted fill. */
 @Composable
 fun GhostButton(text: String, enabled: Boolean = true, onClick: () -> Unit) {
-    Panel(onClick = if (enabled) onClick else null) {
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .softClick(enabled = enabled, role = Role.Button, pressedScale = 0.98f, onClick = onClick)
+            .heightIn(min = 50.dp)
+            .clip(ButtonShape)
+            .background(if (enabled) C.inkSoft else C.chip)
+            .padding(horizontal = 20.dp, vertical = 13.dp),
+        contentAlignment = Alignment.Center
+    ) {
         Text(
             text,
-            style = T.body.copy(color = if (enabled) C.text else C.muted, fontWeight = FontWeight.Medium),
-            textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 18.dp, vertical = 16.dp)
+            style = TextStyle(
+                fontSize = 17.sp,
+                fontWeight = FontWeight.Medium,
+                color = if (enabled) C.ink else C.muted
+            ),
+            textAlign = TextAlign.Center
         )
     }
 }
@@ -421,7 +445,7 @@ fun SoftTextButton(onClick: () -> Unit, content: @Composable RowScope.() -> Unit
     )
 }
 
-/** Material 3 switch in the app's colours: ink when on, soft grey when off. Vibrates on every change. */
+/** Material 3 switch in iOS colours: green when on, soft grey when off. Vibrates on every change. */
 @Composable
 fun SoftSwitch(checked: Boolean, onCheckedChange: ((Boolean) -> Unit)?, modifier: Modifier = Modifier, enabled: Boolean = true) {
     val haptics = LocalHaptics.current
@@ -437,7 +461,7 @@ fun SoftSwitch(checked: Boolean, onCheckedChange: ((Boolean) -> Unit)?, modifier
         enabled = enabled,
         colors = SwitchDefaults.colors(
             checkedThumbColor = Color.White,
-            checkedTrackColor = C.ink,
+            checkedTrackColor = C.switchOn,
             checkedBorderColor = Color.Transparent,
             uncheckedThumbColor = Color.White,
             uncheckedTrackColor = C.switchOff,
@@ -446,7 +470,43 @@ fun SoftSwitch(checked: Boolean, onCheckedChange: ((Boolean) -> Unit)?, modifier
     )
 }
 
-/** Pill-shaped search field with a clear button. Plain Compose, no Material text-field chrome. */
+/** iOS segmented control: one grey track, the chosen segment raised on it. */
+@Composable
+fun Segmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
+    Row(
+        modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .background(C.chip)
+            .padding(2.dp)
+    ) {
+        options.forEachIndexed { index, label ->
+            val on = index == selected
+            Box(
+                Modifier
+                    .weight(1f)
+                    .heightIn(min = 38.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(if (on) C.segSelected else Color.Transparent)
+                    .softClick(role = Role.Tab, pressedScale = 1f) { if (!on) onSelect(index) }
+                    .semantics { this.selected = on },
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    label,
+                    style = TextStyle(
+                        fontSize = 14.sp,
+                        fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium,
+                        color = if (on) C.text else C.muted
+                    ),
+                    maxLines = 1
+                )
+            }
+        }
+    }
+}
+
+/** iOS search bar: a rounded grey field with a clear button. Plain Compose, no Material text-field chrome. */
 @Composable
 fun SearchField(value: String, onValueChange: (String) -> Unit, placeholder: String, modifier: Modifier = Modifier) {
     BasicTextField(
@@ -460,14 +520,14 @@ fun SearchField(value: String, onValueChange: (String) -> Unit, placeholder: Str
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 52.dp)
-                    .clip(CircleShape)
+                    .heightIn(min = 44.dp)
+                    .clip(RoundedCornerShape(12.dp))
                     .background(C.chip)
-                    .padding(start = 18.dp, end = 8.dp),
+                    .padding(start = 12.dp, end = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Ico(I.Search, C.muted, 22.dp)
-                Spacer(Modifier.width(12.dp))
+                Ico(I.Search, C.muted, 20.dp)
+                Spacer(Modifier.width(8.dp))
                 Box(Modifier.weight(1f)) {
                     if (value.isEmpty()) Text(placeholder, style = T.body.copy(color = C.muted))
                     inner()
@@ -479,7 +539,7 @@ fun SearchField(value: String, onValueChange: (String) -> Unit, placeholder: Str
                             .clip(CircleShape)
                             .softClick(onClickLabel = "Clear", role = Role.Button) { onValueChange("") },
                         contentAlignment = Alignment.Center
-                    ) { Ico(I.Close, C.muted, 16.dp) }
+                    ) { Ico(I.Close, C.muted, 14.dp) }
                 }
             }
         }
@@ -488,11 +548,11 @@ fun SearchField(value: String, onValueChange: (String) -> Unit, placeholder: Str
 
 // ───────────────────────────── bottom tabs ─────────────────────────────
 
-enum class RootTab { HOME, SUPERUSER, SETTINGS }
+enum class RootTab { HOME, SUPERUSER, TERMINAL, SETTINGS }
 
 /**
- * Three tabs on a plain white bar with a hairline above it. Selected = ink icon with a heavier stroke and a
- * bold label; the rest are grey. No pill, no colour, nothing that moves except the small press.
+ * iOS tab bar: a plain bar with a hairline above it. The chosen tab has a filled-weight icon and the tint
+ * colour; the others are grey. Nothing moves except the small press.
  */
 @Composable
 fun BottomNav(current: RootTab, onSelect: (RootTab) -> Unit) {
@@ -503,10 +563,11 @@ fun BottomNav(current: RootTab, onSelect: (RootTab) -> Unit) {
         onSelect(tab)
     }
     Column(Modifier.fillMaxWidth().background(C.navBar)) {
-        Box(Modifier.fillMaxWidth().height(1.dp).background(C.line))
-        Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 8.dp)) {
+        Box(Modifier.fillMaxWidth().height(0.5.dp).background(C.line))
+        Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 4.dp)) {
             NavItem(I.Home, I.HomeOn, "Home", current == RootTab.HOME) { pick(RootTab.HOME) }
             NavItem(I.Shield, I.ShieldOn, "Superuser", current == RootTab.SUPERUSER) { pick(RootTab.SUPERUSER) }
+            NavItem(I.Terminal, I.TerminalOn, "Terminal", current == RootTab.TERMINAL) { pick(RootTab.TERMINAL) }
             NavItem(I.Settings, I.SettingsOn, "Settings", current == RootTab.SETTINGS) { pick(RootTab.SETTINGS) }
         }
     }
@@ -516,23 +577,23 @@ fun BottomNav(current: RootTab, onSelect: (RootTab) -> Unit) {
 private fun RowScope.NavItem(icon: ImageVector, iconOn: ImageVector, label: String, selected: Boolean, onClick: () -> Unit) {
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
-    val scale by animateFloatAsState(if (pressed) 0.94f else 1f, PressSpring, label = "nav-press")
+    val fade by animateFloatAsState(if (pressed) 0.55f else 1f, PressSpring, label = "nav-press")
     Column(
         Modifier
             .weight(1f)
-            .heightIn(min = 64.dp)
-            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .heightIn(min = 56.dp)
+            .graphicsLayer { alpha = fade }
             .clickable(interactionSource = source, indication = null, role = Role.Tab, onClick = onClick)
             .semantics { this.selected = selected },
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
         Ico(if (selected) iconOn else icon, if (selected) C.ink else C.muted, 26.dp)
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(3.dp))
         Text(
             label,
             style = TextStyle(
-                fontSize = 13.sp,
+                fontSize = 11.sp,
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                 color = if (selected) C.ink else C.muted
             )

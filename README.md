@@ -45,6 +45,10 @@ Local build: `gradle assembleDebug` (Gradle 8.10+, JDK 17).
 
 `app/debug.keystore` is committed on purpose: a fixed signing key means each new build installs over the last one.
 
+## Screens
+
+Home shows this phone (model, Android, kernel, bootloader, verified boot, slot, SELinux) and whether root works, with two choices: Temporary (start once with root, gone after restart) and Permanent. The steps open only after a choice. Terminal is a tab: shell, root shell, fastboot and ADB. Settings has Light / Dark / System.
+
 ## Using it
 
 1. Power off the phone you want to root and boot it into fastboot (bootloader) mode.
