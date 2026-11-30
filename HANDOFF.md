@@ -137,3 +137,13 @@ Owner-এর চূড়ান্ত সিদ্ধান্ত: অ্যা�
 - **README ঠিক হলো:** আর "bundled Magisk app" লেখা নেই; HermesSU নিজেই manager।
 - **ইচ্ছা করে করা হয়নি:** `hsud` এখনো অ্যাপে ব্যবহার হয় না (Step 5-এর ধাপ ৩–৫ বাকি)। এটা প্রতিটা root কলের পথ বদলায় আর SELinux-এ socket connect হয় কিনা অজানা, তাই আসল ফোনের প্রথম test-এর আগে সংযোগ করা হয়নি।
 - **এখনো অযাচাইকৃত:** v31.1 daemon-এর APK signature block check, `fastboot boot` (Temporary) কোন ফোনে চলে, preinit device, 32-bit।
+
+## Step 12 — বাকি অযাচাইকৃত জিনিস সার্চে মেলানো (৩০ নভেম্বর ২০২৬)
+কোড বদলানো হয়নি, শুধু যাচাই। Kotlin compile এখনো হয়নি (sandbox-এ kotlinc নেই)।
+**মিলেছে:**
+- **ভার্সন পিন ঠিক:** Magisk v31.1 (২৫ অক্টোবর ২০২৬) এখনো সর্বশেষ stable। v31.2 পাওয়া যায়নি। `MAGISK_REF="v31.1"` tag-ই ধরে।
+- **APK signature block চেক:** "core: full check apk sig block" (PR #10186, commit a5f25e2) merge হয়েছে ২৬ অক্টোবর, অর্থাৎ v31.1 রিলিজের (২৫ অক্টোবর, commit 0972f67) পরে। তারিখ থেকে বোঝা যায় এটা v31.1 tag-এ নেই (tag-এর সোর্স নিজে পড়িনি)। **ভবিষ্যতে Magisk ভার্সন বাড়ালে** এই কড়া চেক আমাদের zip-comment বসানো ও `apksigner`-এ আবার sign করা APK-র ওপর আবার যাচাই করতে হবে।
+- **patch script-এর ফাইল:** master-এর `boot_patch.sh`-এর তালিকা `boot_patch.sh`, `util_functions.sh`, `magiskinit`, `magisk`, `init-ld`। stub.apk নেই। এটা `BootPatcher.ASSET_FILES`-এর সাথে মেলে (v31.1 tag-এর ফাইল নিজে পড়া হয়নি, master দেখা হয়েছে)।
+- **preinit device:** Magisk-এর নথি অনুযায়ী pre-init storage শুধু module-এর `sepolicy.rule` boot-এর আগে পড়ার জন্য। cable দিয়ে patch করলে `PREINITDEVICE` ফাঁকা থাকে (wrapper-এ `BOOTMODE=false`), তাই `sepolicy.rule`-ওয়ালা module এর rule নাও পেতে পারে। su নিজে এতে আটকায় বলে প্রমাণ পাইনি, কিন্তু আসল ফোনে ছাড়া নিশ্চিত নই।
+**Sandbox-এ চালানো:** `test_apk_trust.py` ৮টাই পাস; তিনটা shell script-এর syntax ঠিক; `hsud.c` gcc `-Wall -Wextra` দিয়ে কোনো warning ছাড়া compile (glibc, bionic নয়)।
+**এখনো আসল ফোন ছাড়া জানা যায় না:** `fastboot boot` কোন ফোনে চলে, `hsud` socket-এ SELinux connect দেয় কিনা, v31.1 daemon-এর manager চেক আমাদের APK-তে পাস করে কিনা।
