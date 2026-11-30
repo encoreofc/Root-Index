@@ -30,7 +30,10 @@ Useful to include: the version (Settings shows it), the phone model and Android 
 
 ## Scope notes
 
-- The app talks to other phones only over the USB cable. It has no network code of its own, no analytics and no
-  crash reporting. The only network access is the CI build downloading its sources.
+- The app talks to other phones only over the USB cable. Its one network use is the self-updater: it reads
+  `update.json` from this repo's latest GitHub release and downloads the APK from this repo's release downloads,
+  nothing else. An update is installed only if its size, SHA-256 and package match, its versionCode is newer, and it
+  is signed with the same key as the running app. A DEV build (public key) never updates itself. There is no
+  analytics and no crash reporting.
 - `QUERY_ALL_PACKAGES` is needed only to list installed apps in Settings > Superuser, so each can be allowed or denied.
 - Known open items are listed in `HANDOFF.md`.

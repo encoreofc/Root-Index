@@ -6,6 +6,12 @@
         android:name="android.hardware.usb.host"
         android:required="true" />
 
+    <!-- App updates: look for a new release on GitHub, download it, and hand it to Android's installer. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Keeps the background update check scheduled after the phone restarts. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
     <!-- Needed to list the apps on this phone so each can be allowed or denied root. -->
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
 
@@ -24,5 +30,15 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <service
+            android:name=".data.update.UpdateJobService"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
+        <!-- Receives the installer's answer; only Android's PackageInstaller can reach it. -->
+        <receiver
+            android:name=".data.update.UpdateResultReceiver"
+            android:exported="false" />
     </application>
 </manifest>

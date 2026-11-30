@@ -2,6 +2,7 @@ package com.hermessu.app.data.update
 
 import android.content.Context
 import android.content.Intent
+import android.os.SystemClock
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -52,6 +53,10 @@ object Updater {
 
     private val lock = Mutex()
 
+    // Elapsed-realtime of the last check; the automatic checks (app open, rotation) do not repeat within 5 minutes.
+    @Volatile
+    private var lastCheckAt = 0L
+
     // The manifest that is being installed, so the receiver can put the right Ready state back.
     @Volatile
     private var installing: UpdateManifest? = null
@@ -91,6 +96,9 @@ object Updater {
         val before = state
         try {
             if (before is UpdateState.Installing) return
+            val now = SystemClock.elapsedRealtime()
+            if (!manual && lastCheckAt != 0L && now - lastCheckAt < 5 * 60_000L) return
+            lastCheckAt = now
             if (BuildConfig.DEV_KEY) {
                 state = UpdateState.Disabled("This is a DEV build (public key). Updates are off.")
                 return

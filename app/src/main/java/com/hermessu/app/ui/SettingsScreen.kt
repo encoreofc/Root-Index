@@ -52,6 +52,9 @@ fun SettingsScreen(
             onChange = { haptics.update(it) }
         )
 
+        Section("Updates")
+        UpdateCard(compact = false)
+
         Section("About")
         SettingsRow(I.Info, "About") { onAbout() }
         Spacer(Modifier.height(12.dp))

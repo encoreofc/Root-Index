@@ -21,11 +21,15 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import com.hermessu.app.data.update.UpdateScheduler
+import com.hermessu.app.data.update.Updater
 import com.hermessu.app.ui.BootImageScreen
 import com.hermessu.app.ui.BootOnceScreen
 import com.hermessu.app.ui.BottomNav
@@ -61,10 +65,26 @@ class MainActivity : ComponentActivity() {
     private val home: HomeViewModel by viewModels()
     private val term: TerminalViewModel by viewModels()
 
+    override fun onStart() {
+        super.onStart()
+        Updater.appVisible = true
+    }
+
+    override fun onStop() {
+        Updater.appVisible = false
+        super.onStop()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Updater.noteLaunch(this)
+        UpdateScheduler.schedule(this)
         setContent {
             RootTheme {
+                // Look for an update whenever the app opens (the Updater skips repeats within 5 minutes).
+                val appContext = LocalContext.current.applicationContext
+                LaunchedEffect(Unit) { Updater.checkAndDownload(appContext, manual = false) }
+
                 // Draw behind the system bars and keep their icons readable in both looks.
                 val dark = C.dark
                 DisposableEffect(dark) {

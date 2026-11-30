@@ -77,6 +77,13 @@ root-এর মূল logic (data/su, data/patch, Flasher, daemon) ছোঁয�
 - **মনে রাখার কথা:** key বদলালে আগে patch করা ফোন নতুন APK মানবে না, আবার patch লাগবে। dev আর release-এর patch পরস্পর মানে না।
 - **যাচাই:** shell script আর Python টেস্ট sandbox-এ চলেছে, `make-release-key.sh` দিয়ে আসল PKCS12 key বানিয়ে base64 round-trip ও `signing-env.sh` পরীক্ষা হয়েছে। **Gradle/Kotlin/CI-তে চলেনি** (gradle, kotlinc ছিল না)। সম্ভাব্য সমস্যা: `storeType = "pkcs12"`, `getByName("release")` ব্লক, `HomeScreen.kt`-এ `BuildConfig` import, আর `apksigner --ks-pass env:`। CI-তে লাল হলে `Show the actual error` ধাপের আউটপুট দেখো।
 
+## Step 14 — self-update (৩০ নভেম্বর ২০২৬)
+- **CI:** `build.yml` release key থাকলে GitHub Release বানায় (tag `build-<versionCode>`): APK, `.sha256`, `.cert-sha256.txt`, `update.json` (`scripts/make_update_manifest.py`)। `versionCode` = run নম্বর + ১০০ (`HERMESSU_VERSION_CODE`), `BuildConfig.UPDATE_URL` = `https://github.com/<repo>/releases/latest/download/update.json`। DEV build কখনো publish বা auto-update হয় না।
+- **অ্যাপ (`data/update/`):** `UpdateManifest` (শুধু নিজের repo-র release URL), `UpdateDownloader` (https, Range resume, progress), `UpdateVerifier` (size, SHA-256, package, newer versionCode, cert == manifest == চলমান অ্যাপের cert), `UpdateInstaller` + `UpdateResultReceiver` (PackageInstaller, `USER_ACTION_NOT_REQUIRED`), `Updater` (state machine), `UpdateJobService` (৬ ঘণ্টা, unmetered, persisted)। `AppBusy` + `MainViewModel.busyProbe`: flash/patch/restore/unlock চলার সময় install অপেক্ষায় থাকে।
+- **UI:** `ui/UpdateUi.kt` `UpdateCard` — Home-এ (শুধু ডাউনলোড/ready/সমস্যা থাকলে) আর Settings → Updates-এ ("Check for update")।
+- **আচরণ:** অ্যাপ খুললে চেক+ডাউনলোড; install বাটনে চাপলে। অ্যাপ স্ক্রিনে না থাকলে background job নিজে install করার চেষ্টা করে; Android প্রম্পট চাইলে update "Ready" থাকে, অ্যাপ খুলে Install চাপতে হয়। শতাংশ শুধু ডাউনলোডের। "Updated to ..." দেখায় নতুন ভার্সনে অ্যাপ প্রথম খুললে।
+- **যাচাই:** manifest script নকল ফাইলে চলেছে। Kotlin কোড কোথাও compile বা ফোনে চলেনি (sandbox-এ compiler নেই), CI-তে প্রথম compile। প্রথম ইনস্টল হাতে; প্রথম আপডেটে "Install unknown apps" অনুমতি ও একবার প্রম্পট আসতে পারে।
+
 ## পরীক্ষার অবস্থা
 - `apk_trust.py`: apksig সোর্স দিয়ে sign করা test APK এবং `package.rs`-এর `read_certificate` (হুবহু কপি) দিয়ে পাস।
 - `RootShell`, `SuPolicies`, `LocalRoot`, `RootCheck`: kotlinc 2.0.21 + নকল `su` দিয়ে পাস।

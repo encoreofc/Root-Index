@@ -70,6 +70,8 @@ fun HomeScreen(
             }
         }
 
+        UpdateCard(compact = true)
+
         StatusHero(home.root, home.hold, onRecheck = { home.checkRoot() })
         DeviceSheet(home.device)
 
