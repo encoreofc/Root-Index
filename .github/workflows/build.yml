@@ -11,6 +11,11 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write   # to publish the GitHub release
+    concurrency:
+      group: build-main
+      cancel-in-progress: false
     env:
       # "true" only when all three private-key secrets exist (see scripts/make-release-key.sh).
       # Forks and anyone without the secrets get a clearly marked DEV build instead.
@@ -52,6 +57,9 @@ jobs:
           RELEASE_PASS: ${{ secrets.RELEASE_KEY_PASSWORD }}
         run: |
           set -euo pipefail
+          # Grows with every CI run, so every build is "newer" than the one before (the +100 keeps it
+          # above the hand-set 2 and 3 of the first builds).
+          echo "HERMESSU_VERSION_CODE=$((GITHUB_RUN_NUMBER + 100))" >> "$GITHUB_ENV"
           if [ "$HAS_RELEASE_KEY" = "true" ]; then
             KS="$RUNNER_TEMP/hermessu-release.p12"
             (umask 077; printf '%s' "$KEYSTORE_B64" | base64 -d > "$KS")
@@ -162,6 +170,22 @@ jobs:
         with:
           name: ${{ env.ARTIFACT_NAME }}
           path: dist/*
+
+      # Publish a GitHub release: the APK, its SHA-256, the certificate fingerprint and update.json.
+      # The app reads update.json from the "latest" release. Only a signed RELEASE build is published;
+      # a DEV build (public key) never reaches users, and pull requests/forks never get here.
+      - name: Publish the GitHub release
+        if: env.HERMESSU_MODE == 'release' && github.event_name != 'pull_request'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG="build-$HERMESSU_VERSION_CODE"
+          printf 'Commit %s\n\n%s\n' "${GITHUB_SHA::7}" "$(git log -1 --pretty=%s)" > notes.txt
+          python3 scripts/make_update_manifest.py "dist/$ARTIFACT_NAME.apk" "$GITHUB_REPOSITORY" "$TAG" notes.txt
+          gh release create "$TAG" dist/* --title "HermesSU build $HERMESSU_VERSION_CODE" \
+            --notes-file notes.txt --target "$GITHUB_SHA" --latest
 
       # The decoded private key must not outlive the job.
       - name: Remove the key file
