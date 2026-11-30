@@ -52,13 +52,13 @@ fun VerifyScreen(vm: MainViewModel, onBack: () -> Unit, onDone: () -> Unit) {
             }
 
             Section("On the target phone")
-            Panel {
-                InfoLine(I.Usb, "Turn on USB debugging and allow it")
-                Hairline()
-                InfoLine(I.Chip, "Install HermesSU there and open it")
-                Hairline()
-                InfoLine(I.Check, "Superuser: Finish setup, restart, switch on Shell")
-            }
+            IconStepStrip(
+                listOf(
+                    I.Usb to "USB debugging",
+                    I.Chip to "Install HermesSU",
+                    I.Check to "Enable Shell"
+                )
+            )
 
             ManagerPanel(vm.manager)
             GhostButton(

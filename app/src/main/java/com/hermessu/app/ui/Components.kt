@@ -1,6 +1,9 @@
 package com.hermessu.app.ui
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
@@ -33,6 +36,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -40,6 +44,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
@@ -82,7 +88,12 @@ fun Ico(image: ImageVector, tint: Color = C.muted, size: Dp = 24.dp, modifier: M
 @Composable
 fun IconBadge(image: ImageVector, tint: Color = C.ink) {
     Box(
-        Modifier.size(36.dp).clip(RoundedCornerShape(9.dp)).background(tint),
+        Modifier
+            .shadow(14.dp, RoundedCornerShape(12.dp), ambientColor = tint, spotColor = tint)
+            .size(38.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(Brush.verticalGradient(listOf(tint.copy(alpha = 0.92f), tint)))
+            .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(12.dp)),
         contentAlignment = Alignment.Center
     ) { Ico(image, C.onInk, 21.dp) }
 }
@@ -224,8 +235,10 @@ fun Panel(
             onClick()
         }
     }
-    m = m.background(C.card)
-    if (tint != null) m = m.border(1.5.dp, tint.copy(alpha = 0.55f), CardShape)
+    // A faint top-lit gradient on every card, so even an untinted panel reads as machined rather
+    // than a flat rectangle dropped on the page.
+    m = m.background(C.cardBrush())
+    m = if (tint != null) m.border(1.5.dp, tint.copy(alpha = 0.55f), CardShape) else m.border(1.dp, C.line, CardShape)
     Column(m, content = content)
 }
 
@@ -293,6 +306,35 @@ fun ToggleRow(icon: ImageVector, title: String, subtitle: String? = null, checke
     }
 }
 
+/**
+ * A short row of icon-led steps, each just a glyph and two or three words — the compact alternative
+ * to a column of numbered sentences, for instructions that are really just "do this, then this".
+ */
+@Composable
+fun IconStepStrip(steps: List<Pair<ImageVector, String>>, modifier: Modifier = Modifier) {
+    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        steps.forEach { (icon, caption) ->
+            Column(
+                Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(C.cardBrush())
+                    .border(1.dp, C.line, RoundedCornerShape(14.dp))
+                    .padding(vertical = 14.dp, horizontal = 6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Ico(icon, C.muted, 21.dp)
+                Text(
+                    caption,
+                    style = TextStyle(fontSize = 11.5.sp, fontWeight = FontWeight.Medium, color = C.muted, lineHeight = 15.sp),
+                    textAlign = TextAlign.Center
+                )
+            }
+        }
+    }
+}
+
 // ───────────────────────────── progress and status ─────────────────────────────
 
 /**
@@ -312,12 +354,16 @@ fun StepIndicator(current: WizardStep, modifier: Modifier = Modifier) {
         Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
             steps.forEach { step ->
                 val now = step == current
+                val done = step.ordinal <= current.ordinal
+                val width by animateDpAsState(if (now) 24.dp else 6.dp, spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessLow), label = "step-w")
+                val tint by animateColorAsState(if (done) C.ink else C.track, label = "step-c")
                 Box(
                     Modifier
                         .height(6.dp)
-                        .width(if (now) 24.dp else 6.dp)
+                        .width(width)
                         .clip(CircleShape)
-                        .background(if (step.ordinal <= current.ordinal) C.ink else C.track)
+                        .then(if (now) Modifier.shadow(8.dp, CircleShape, ambientColor = C.ink, spotColor = C.ink) else Modifier)
+                        .background(tint)
                 )
             }
         }
@@ -339,7 +385,8 @@ fun Mark.color(): Color = when (this) {
     Mark.UNKNOWN -> C.unknown
 }
 
-/** Status mark: check, cross or question, as a filled circle in the signal colour. */
+/** Status mark: check, cross or question, as a filled circle in the signal colour. Pops in with a
+ *  small spring whenever the mark changes, so a result landing on screen feels like news, not a label. */
 @Composable
 fun StatusMark(mark: Mark, size: Dp = 40.dp) {
     val image = when (mark) {
@@ -347,8 +394,16 @@ fun StatusMark(mark: Mark, size: Dp = 40.dp) {
         Mark.NO -> I.Close
         Mark.UNKNOWN -> I.Question
     }
+    val pop = remember(mark) { Animatable(0.55f) }
+    LaunchedEffect(mark) { pop.animateTo(1f, spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMedium)) }
+    val tint = mark.color()
     Box(
-        Modifier.size(size).clip(CircleShape).background(mark.color()),
+        Modifier
+            .graphicsLayer { scaleX = pop.value; scaleY = pop.value }
+            .shadow(12.dp, CircleShape, ambientColor = tint, spotColor = tint)
+            .size(size)
+            .clip(CircleShape)
+            .background(Brush.verticalGradient(listOf(tint.copy(alpha = 0.92f), tint))),
         contentAlignment = Alignment.Center
     ) { Ico(image, C.onInk, size * 0.5f) }
 }
@@ -382,10 +437,17 @@ fun PrimaryButton(text: String, icon: ImageVector, enabled: Boolean = true, busy
     Box(
         Modifier
             .fillMaxWidth()
+            .then(
+                if (enabled) Modifier.shadow(18.dp, ButtonShape, ambientColor = C.ink, spotColor = C.ink)
+                else Modifier
+            )
             .softClick(enabled = enabled && !busy, role = Role.Button, feel = Feel.CLICK, pressedScale = 0.98f, onClick = onClick)
             .heightIn(min = 52.dp)
             .clip(ButtonShape)
-            .background(if (enabled) C.ink else C.chip)
+            .background(
+                if (enabled) Brush.verticalGradient(listOf(C.ink.copy(alpha = 0.96f), C.ink))
+                else SolidColor(C.chip) as Brush
+            )
             .padding(horizontal = 20.dp, vertical = 14.dp),
         contentAlignment = Alignment.Center
     ) {
@@ -417,6 +479,7 @@ fun GhostButton(text: String, enabled: Boolean = true, onClick: () -> Unit) {
             .heightIn(min = 50.dp)
             .clip(ButtonShape)
             .background(if (enabled) C.inkSoft else C.chip)
+            .border(1.dp, if (enabled) C.ink.copy(alpha = 0.22f) else Color.Transparent, ButtonShape)
             .padding(horizontal = 20.dp, vertical = 13.dp),
         contentAlignment = Alignment.Center
     ) {
@@ -589,7 +652,18 @@ private fun RowScope.NavItem(icon: ImageVector, iconOn: ImageVector, label: Stri
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        Ico(if (selected) iconOn else icon, if (selected) C.ink else C.muted, 26.dp)
+        Box(contentAlignment = Alignment.Center) {
+            if (selected) {
+                Box(
+                    Modifier
+                        .size(30.dp)
+                        .shadow(10.dp, CircleShape, ambientColor = C.ink, spotColor = C.ink)
+                        .clip(CircleShape)
+                        .background(C.inkSoft)
+                )
+            }
+            Ico(if (selected) iconOn else icon, if (selected) C.ink else C.muted, 24.dp)
+        }
         Spacer(Modifier.height(3.dp))
         Text(
             label,

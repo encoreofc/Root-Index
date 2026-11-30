@@ -199,7 +199,7 @@ private fun AwaitingCard(note: String?) {
             IconBadge(I.Usb)
             Text("Waiting for the phone", style = T.h2)
             Text(
-                "After you confirm, the phone erases itself and restarts. If it starts into Android, power it off and boot it into fastboot again, then connect it. The lock state is checked as soon as it is back.",
+                "It will erase itself and restart. If it boots into Android, put it back into fastboot and reconnect.",
                 style = T.small
             )
             if (note != null) Text(note, style = T.small.copy(color = C.mixed))
@@ -213,7 +213,7 @@ private fun UnlockedCard() {
         Column(Modifier.fillMaxWidth().padding(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             IconBadge(I.Unlock, tint = C.ok)
             Text("Bootloader unlocked", style = T.h2)
-            Text("Bootloader unlocked", style = T.small)
+            Text("Ready for the boot image", style = T.small)
         }
     }
 }

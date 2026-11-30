@@ -13,6 +13,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -54,18 +55,24 @@ object C {
 
     private fun pick(light: Long, dark: Long) = Color(if (this.dark) dark else light)
 
-    // Surfaces
-    val bg get() = pick(0xFFF2F2F7, 0xFF000000)
-    val card get() = pick(0xFFFFFFFF, 0xFF1C1C1E)
+    // Surfaces. Dark is a lifted near-black (never pure #000) with a faint cool cast — the look a
+    // serious security or systems tool uses so content has room to glow against it.
+    val bg get() = pick(0xFFF2F2F7, 0xFF08080B)
+    val card get() = pick(0xFFFFFFFF, 0xFF18181D)
+    val cardTop get() = pick(0xFFFFFFFF, 0xFF1E1E24)
     val solid get() = card
-    val navBar get() = pick(0xFFF9F9FB, 0xFF111113)
+    val navBar get() = pick(0xFFF9F9FB, 0xFF0A0A0D)
     val glassTop get() = card
     val glassBottom get() = card
-    val chip get() = pick(0xFFE9E9EE, 0xFF2C2C2E)
-    val segSelected get() = pick(0xFFFFFFFF, 0xFF636366)
+    val chip get() = pick(0xFFE9E9EE, 0xFF232329)
+    val segSelected get() = pick(0xFFFFFFFF, 0xFF3A3A41)
+
+    /** The faint top-to-bottom lift every [Panel] paints with, so a flat colour never reads as a
+     *  pasted-on rectangle. Barely visible on its own; it is what makes a dark UI feel machined. */
+    fun cardBrush(): Brush = Brush.verticalGradient(listOf(cardTop, card))
 
     // Strokes and tracks
-    val line get() = pick(0x333C3C43, 0x59545458)
+    val line get() = pick(0x333C3C43, 0x73565660)
     val edgeTop get() = line
     val edgeBottom get() = line
     val track get() = pick(0xFFE0E0E6, 0xFF3A3A3C)
@@ -75,20 +82,25 @@ object C {
     val shadowSpot get() = pick(0x1F000000, 0x00000000)
 
     // Text
-    val text get() = pick(0xFF000000, 0xFFFFFFFF)
-    val muted get() = pick(0xFF636366, 0xFF9A9AA1)
+    val text get() = pick(0xFF000000, 0xFFF5F5F7)
+    val muted get() = pick(0xFF636366, 0xFF95959D)
 
-    /** The tint: every pressable thing. 5.5:1 on white, 6.4:1 on the dark card. */
-    val ink get() = pick(0xFF0066CC, 0xFF4DA3FF)
-    val onInk get() = pick(0xFFFFFFFF, 0xFF000000)
+    /** The tint: every pressable thing. 5.5:1 on white, 6.1:1 on the dark card. A single confident
+     *  accent carried everywhere, never diluted with a second "brand" colour. */
+    val ink get() = pick(0xFF0A5FD9, 0xFF5B8CFF)
+    val onInk get() = pick(0xFFFFFFFF, 0xFF06070C)
     val accent get() = ink
     val inkSoft get() = ink.copy(alpha = 0.14f)
+    /** The accent at low alpha, for a colour-matched glow behind a badge, button or active step. */
+    val inkGlow get() = ink.copy(alpha = if (dark) 0.5f else 0.32f)
 
     // Signals
-    val ok get() = pick(0xFF1B7F4B, 0xFF32D74B)
-    val bad get() = pick(0xFFC62828, 0xFFFF6961)
-    val mixed get() = pick(0xFFA85A00, 0xFFFFB340)
+    val ok get() = pick(0xFF1B7F4B, 0xFF3DDC84)
+    val bad get() = pick(0xFFC62828, 0xFFFF6B6B)
+    val mixed get() = pick(0xFFA85A00, 0xFFFFB648)
     val unknown get() = muted
+    val okGlow get() = ok.copy(alpha = if (dark) 0.42f else 0.26f)
+    val badGlow get() = bad.copy(alpha = if (dark) 0.42f else 0.26f)
 
     // The terminal is always dark, like a real one.
     val termBg = Color(0xFF0B0C0E)

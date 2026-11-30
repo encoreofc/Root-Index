@@ -72,14 +72,14 @@ fun ConnectScreen(
             }
         }
 
-        Section("Put the other phone in fastboot mode")
-        Panel {
-            NumberRow(1, "Power off the other phone.")
-            Hairline()
-            NumberRow(2, "Hold Volume Down + Power until the bootloader screen")
-            Hairline()
-            NumberRow(3, "Connect it with a USB-C cable")
-        }
+        Section("Enter fastboot on the other phone")
+        IconStepStrip(
+            listOf(
+                I.Power to "Power off",
+                I.VolumePower to "Vol− + Power",
+                I.Usb to "USB‑C cable"
+            )
+        )
         GhostButton("Scan again") { vm.scan() }
     }
 }
@@ -187,16 +187,4 @@ private fun TempBlocked(vm: MainViewModel) {
         }
     }
     PrimaryButton("Use permanent root instead", I.Anchor) { vm.chooseMode(RootMode.PERMANENT) }
-}
-
-@Composable
-private fun NumberRow(number: Int, text: String) {
-    Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.Top) {
-        Box(
-            Modifier.size(28.dp).clip(CircleShape).background(C.inkSoft),
-            contentAlignment = Alignment.Center
-        ) { Text("$number", style = T.tag.copy(color = C.ink)) }
-        Spacer(Modifier.width(12.dp))
-        Text(text, style = T.body, modifier = Modifier.weight(1f))
-    }
 }
