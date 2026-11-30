@@ -57,7 +57,7 @@ fun HomeScreen(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        ScreenTitle("HermesSU")
+        ScreenTitle("HermesSU", large = false)
         if (BuildConfig.DEV_KEY) {
             // Signed with the public debug key: the root daemon built into this APK trusts anyone with that key.
             Panel(tint = C.bad) {
@@ -82,7 +82,7 @@ fun HomeScreen(
         )
         RootOption(
             icon = I.Anchor,
-            tint = C.ink,
+            tint = C.ok,
             title = "Permanent",
             detail = "Survives restarts",
             onClick = { sheet = true }
@@ -101,6 +101,11 @@ fun HomeScreen(
 
 // ───────────────────────────── answer ─────────────────────────────
 
+/**
+ * The answer as one filled card, not a floating icon on bare page: the state tint washes the card, the
+ * drawn mark sits beside the words at a size that matches them, and a small refresh tap target is part of
+ * the same card instead of hanging below it in its own empty row.
+ */
 @Composable
 private fun StatusHero(state: HomeViewModel.RootState, hold: RootHold?, onRecheck: () -> Unit) {
     val (title, detail) = when (state) {
@@ -111,26 +116,37 @@ private fun StatusHero(state: HomeViewModel.RootState, hold: RootHold?, onRechec
         HomeViewModel.RootState.Missing -> "Not rooted" to ""
     }
     val checking = state == HomeViewModel.RootState.Checking
+    val tone = when (state) {
+        HomeViewModel.RootState.Checking -> C.ink
+        is HomeViewModel.RootState.Rooted -> C.ok
+        is HomeViewModel.RootState.Denied -> C.mixed
+        HomeViewModel.RootState.Missing -> C.muted
+    }
 
-    Column(
-        Modifier.fillMaxWidth().padding(top = 4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        RootHero(state)
-        Text(title, style = T.title, textAlign = TextAlign.Center)
-        if (detail.isNotBlank()) Text(detail, style = T.small, textAlign = TextAlign.Center)
-        if (state is HomeViewModel.RootState.Rooted) {
-            Spacer(Modifier.height(4.dp))
-            HoldPill(hold)
+    Panel(tint = tone) {
+        Column(
+            Modifier.fillMaxWidth().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(title, style = T.hero)
+                    if (detail.isNotBlank()) Text(detail, style = T.small)
+                }
+                Spacer(Modifier.width(12.dp))
+                Box(
+                    Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .softClick(enabled = !checking, onClickLabel = "Check again", role = Role.Button, onClick = onRecheck),
+                    contentAlignment = Alignment.Center
+                ) { Ico(I.Refresh, if (checking) C.track else C.muted, 19.dp) }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                RootHero(state, size = 68.dp)
+                if (state is HomeViewModel.RootState.Rooted) HoldPill(hold)
+            }
         }
-        Box(
-            Modifier
-                .size(48.dp)
-                .clip(CircleShape)
-                .softClick(enabled = !checking, onClickLabel = "Check again", role = Role.Button, onClick = onRecheck),
-            contentAlignment = Alignment.Center
-        ) { Ico(I.Refresh, if (checking) C.track else C.ink, 22.dp) }
     }
 }
 
@@ -241,8 +257,11 @@ private fun FactRow(fact: Fact) {
 
 @Composable
 private fun RootOption(icon: ImageVector, tint: Color, title: String, detail: String, onClick: () -> Unit) {
-    Panel(onClick = onClick) {
-        Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+    Panel(tint = tint, onClick = onClick) {
+        Row(
+            Modifier.fillMaxWidth().background(tint.copy(alpha = 0.06f)).padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             IconBadge(icon, tint)
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {

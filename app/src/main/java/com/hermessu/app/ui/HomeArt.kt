@@ -9,8 +9,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -27,6 +26,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.hermessu.app.HomeViewModel
 
@@ -38,7 +38,7 @@ import com.hermessu.app.HomeViewModel
  * is never the only signal.
  */
 @Composable
-fun RootHero(state: HomeViewModel.RootState, modifier: Modifier = Modifier) {
+fun RootHero(state: HomeViewModel.RootState, modifier: Modifier = Modifier, size: Dp = 216.dp) {
     val phase = when (state) {
         HomeViewModel.RootState.Checking -> 0
         is HomeViewModel.RootState.Rooted -> 1
@@ -89,7 +89,7 @@ fun RootHero(state: HomeViewModel.RootState, modifier: Modifier = Modifier) {
         label = "hero-spin-angle"
     )
 
-    Canvas(modifier.fillMaxWidth().height(216.dp)) {
+    Canvas(modifier.size(size)) {
         val s = size.height / 200f
         val left = (size.width - 200f * s) / 2f
         withTransform({

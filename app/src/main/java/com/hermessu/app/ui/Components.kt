@@ -100,11 +100,12 @@ fun Tag(text: String, color: Color, modifier: Modifier = Modifier) {
     }
 }
 
-/** iOS large title. */
+/** iOS large title. [large] false gives a smaller, denser heading for a screen whose title is not the
+ *  main event (Home, where the root answer below it carries the weight). */
 @Composable
-fun ScreenTitle(title: String, subtitle: String? = null) {
+fun ScreenTitle(title: String, subtitle: String? = null, large: Boolean = true) {
     Column(Modifier.padding(start = 4.dp, top = 6.dp, bottom = 2.dp)) {
-        Text(title, style = T.title, modifier = Modifier.semantics { heading() })
+        Text(title, style = if (large) T.title else T.hero, modifier = Modifier.semantics { heading() })
         if (subtitle != null) Text(subtitle, style = T.small)
     }
 }
