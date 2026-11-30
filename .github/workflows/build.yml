@@ -84,19 +84,6 @@ jobs:
       - name: Build our own Magisk natives (rebranded as HermesSU)
         run: bash scripts/build-custom-magisk.sh
 
-      # hsud (the app's own root daemon) is compiled by Gradle with this NDK. Installing it here, with
-      # the same version number as app/build.gradle.kts, keeps the build from depending on an
-      # automatic download in the middle of Gradle.
-      - name: Install the NDK for hsud
-        shell: bash
-        run: |
-          export JAVA_HOME="$JAVA_HOME_17_X64"
-          export PATH="$JAVA_HOME/bin:$PATH"
-          SDKMANAGER="$(ls "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | sort -V | tail -n 1)"
-          yes | "$SDKMANAGER" --licenses > /dev/null || true
-          "$SDKMANAGER" --install "ndk;27.2.12479018"
-          ls "$ANDROID_HOME/ndk/27.2.12479018/toolchains/llvm/prebuilt"
-
       - name: Build APK
         shell: bash
         run: |
@@ -158,14 +145,6 @@ jobs:
             unzip -p "$APK" "assets/patch/$f" \
               | cmp - "app/src/main/assets/patch/$f"
           done
-
-      - name: Check hsud inside the APK
-        run: |
-          unzip -p "$APK" lib/arm64-v8a/libhsud.so > hsud.bin
-          test -s hsud.bin
-          file hsud.bin
-          file hsud.bin | grep -q "ARM aarch64"
-          grep -aq "hermessu.hsud.v1" hsud.bin
 
       # Publish the APK with its SHA-256 and the signing certificate fingerprint, so anyone can check
       # later that a file they hold is the one this build made and is signed by the expected key.

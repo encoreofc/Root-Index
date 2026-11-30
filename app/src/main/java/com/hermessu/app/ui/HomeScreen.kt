@@ -49,7 +49,8 @@ fun HomeScreen(
     home: HomeViewModel,
     onTemporary: () -> Unit,
     onPermanentCable: () -> Unit,
-    onPermanentLocal: () -> Unit
+    onPermanentLocal: () -> Unit,
+    onRestore: () -> Unit
 ) {
     var sheet by remember { mutableStateOf(false) }
 
@@ -87,6 +88,16 @@ fun HomeScreen(
             detail = "Survives restarts",
             onClick = { sheet = true }
         )
+        // Taking root off needs root to write the partition, so the way out is offered once it works.
+        if (home.root is HomeViewModel.RootState.Rooted) {
+            RootOption(
+                icon = I.Refresh,
+                tint = C.bad,
+                title = "Restore stock",
+                detail = "Remove root from this phone",
+                onClick = onRestore
+            )
+        }
         Spacer(Modifier.height(12.dp))
     }
 

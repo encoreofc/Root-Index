@@ -37,6 +37,7 @@ import com.hermessu.app.ui.InfoScreen
 import com.hermessu.app.ui.LocalRootScreen
 import com.hermessu.app.ui.LocalTempMode
 import com.hermessu.app.ui.PatchScreen
+import com.hermessu.app.ui.RestoreScreen
 import com.hermessu.app.ui.RootTab
 import com.hermessu.app.ui.RootTheme
 import com.hermessu.app.ui.SettingsScreen
@@ -52,7 +53,7 @@ import com.hermessu.app.ui.appBackground
  *
  * CABLE is the first stage of both flows. Temporary root ends in BOOT_ONCE, permanent root in FLASH.
  */
-private enum class Page { TABS, ABOUT, CABLE, UNLOCK, BOOT_IMAGE, PATCH, FLASH, BOOT_ONCE, VERIFY, LOCAL_ROOT }
+private enum class Page { TABS, ABOUT, CABLE, UNLOCK, BOOT_IMAGE, PATCH, FLASH, BOOT_ONCE, VERIFY, LOCAL_ROOT, RESTORE }
 
 @OptIn(ExperimentalLayoutApi::class)
 class MainActivity : ComponentActivity() {
@@ -87,7 +88,7 @@ class MainActivity : ComponentActivity() {
                             page = Page.TABS
                             tab = RootTab.SETTINGS
                         }
-                        Page.CABLE, Page.LOCAL_ROOT -> page = Page.TABS
+                        Page.CABLE, Page.LOCAL_ROOT, Page.RESTORE -> page = Page.TABS
                         Page.UNLOCK, Page.BOOT_IMAGE -> page = Page.CABLE
                         Page.PATCH -> page = Page.BOOT_IMAGE
                         Page.FLASH, Page.BOOT_ONCE -> page = Page.PATCH
@@ -122,12 +123,14 @@ class MainActivity : ComponentActivity() {
                                     onDone = { page = Page.TABS }
                                 )
                                 Page.LOCAL_ROOT -> LocalRootScreen(vm, onBack = { page = Page.TABS })
+                                Page.RESTORE -> RestoreScreen(vm, onBack = { page = Page.TABS })
                                 Page.TABS -> when (tab) {
                                     RootTab.HOME -> HomeScreen(
                                         home,
                                         onTemporary = { vm.chooseMode(RootMode.TEMPORARY); page = Page.CABLE },
                                         onPermanentCable = { vm.chooseMode(RootMode.PERMANENT); page = Page.CABLE },
-                                        onPermanentLocal = { page = Page.LOCAL_ROOT }
+                                        onPermanentLocal = { page = Page.LOCAL_ROOT },
+                                        onRestore = { page = Page.RESTORE }
                                     )
                                     RootTab.SUPERUSER -> SuperuserScreen()
                                     RootTab.TERMINAL -> TerminalScreen(term, vm)

@@ -16,6 +16,8 @@ import com.hermessu.app.data.adb.RootCheck
 import com.hermessu.app.data.boot.BootImageCheck
 import com.hermessu.app.data.boot.VbmetaImage
 import com.hermessu.app.data.console.ConsoleCommand
+import com.hermessu.app.data.device.BootImageKind
+import com.hermessu.app.data.device.BootState
 import com.hermessu.app.data.log.DebugLog
 import com.hermessu.app.data.flash.BootOnce
 import com.hermessu.app.data.flash.Flasher
@@ -31,6 +33,8 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import kotlin.coroutines.resume
 
 enum class ConnectStatus { WAITING_FOR_CABLE, NEEDS_PERMISSION, CONNECTING, CONNECTED, ERROR }
@@ -253,6 +257,35 @@ data class LocalRootState(
     val detail: String? = null,
     val log: String? = null,
     val saveMessage: String? = null,
+    val rebootMessage: String? = null,
+    /** Something worth reading about the backup, for example that an earlier stock copy was kept. */
+    val note: String? = null
+)
+
+/**
+ * IDLE       nothing started
+ * CHECKING   asking `su` for root, or checking the image that was chosen
+ * NO_ROOT    the phone did not grant root
+ * READY      root works and the partition is known; an image is chosen once [RestoreState.image] is set
+ * WORKING    writing the stock image to the live partition, then reading it back
+ * DONE       the write was confirmed; a restart is the last step
+ * FAILED     something did not go through; [RestoreState.failure] says what
+ */
+enum class RestorePhase { IDLE, CHECKING, NO_ROOT, READY, WORKING, DONE, FAILED }
+
+/** Putting this phone's original boot image back, through root it already has. No cable involved. */
+data class RestoreState(
+    val phase: RestorePhase = RestorePhase.IDLE,
+    val target: LocalRoot.Target? = null,
+    /** The stock copy this app saved earlier on this phone, when there is one that can be used. */
+    val saved: File? = null,
+    /** The image chosen to be written; set only after it passed every check. */
+    val image: File? = null,
+    val report: BootImageCheck.Report? = null,
+    val line: String? = null,
+    val failure: String? = null,
+    val detail: String? = null,
+    val note: String? = null,
     val rebootMessage: String? = null
 )
 
@@ -314,6 +347,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         private set
 
     var local by mutableStateOf(LocalRootState())
+        private set
+
+    var restore by mutableStateOf(RestoreState())
         private set
 
     private var lastSerial: String? = null
@@ -1166,29 +1202,99 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    private sealed interface BackupOutcome {
+        data class Ready(val file: File, val sha256: String, val note: String?) : BackupOutcome
+        data class Failed(val reason: String, val detail: String?) : BackupOutcome
+    }
+
+    private fun LocalRoot.Target.fetcherTarget() = BootImageFetcher.Target(partition, kind, size, null)
+
+    private fun stockCopyOf(target: LocalRoot.Target) = File(localDir(), "stock_${target.partition}.img")
+
+    /** Moves [from] over [to]; falls back to copy and delete when the plain move is refused. */
+    private fun replaceFile(from: File, to: File) {
+        try {
+            Files.move(from.toPath(), to.toPath(), StandardCopyOption.REPLACE_EXISTING)
+        } catch (_: Exception) {
+            from.copyTo(to, overwrite = true)
+            from.delete()
+        }
+    }
+
+    /**
+     * Reads the live partition and decides what the stock copy is. The saved stock copy is only ever
+     * replaced by an image that is itself stock: reading a partition that already holds root must not
+     * destroy the one copy that can undo it.
+     */
+    private fun readStockBackup(target: LocalRoot.Target): BackupOutcome {
+        val saved = stockCopyOf(target)
+        val fresh = File(localDir(), "stock_${target.partition}.img.new")
+        val read = LocalRoot.backup(target, fresh)
+        if (read is LocalRoot.ReadResult.Failed) return BackupOutcome.Failed(read.reason, read.detail)
+        val done = read as LocalRoot.ReadResult.Done
+
+        val kind = BootState.classify(getApplication<Application>(), fresh)
+        val earlier = saved.takeIf {
+            it.isFile && it.length() > 0 && BootImageCheck.inspect(it, target.fetcherTarget()).usable
+        }
+        return when {
+            kind == BootImageKind.STOCK -> {
+                replaceFile(fresh, saved)
+                BackupOutcome.Ready(saved, done.sha256, null)
+            }
+            earlier != null -> {
+                fresh.delete()
+                BackupOutcome.Ready(
+                    earlier, LocalRoot.sha256(earlier),
+                    if (kind == BootImageKind.PATCHED) {
+                        "${target.partition} already holds root. The stock copy saved earlier is used and kept."
+                    } else {
+                        "Could not tell whether ${target.partition} holds root. The stock copy saved earlier is used and kept."
+                    }
+                )
+            }
+            kind == BootImageKind.PATCHED -> {
+                fresh.delete()
+                BackupOutcome.Failed(
+                    "${target.partition} on this phone already holds root, and no stock copy was saved before. " +
+                        "Patching it again would put root on top of root and leave no way back. " +
+                        "Write this phone's stock ${target.partition}.img for its current system version first.",
+                    null
+                )
+            }
+            else -> {
+                replaceFile(fresh, saved)
+                BackupOutcome.Ready(
+                    saved, done.sha256,
+                    "Could not check whether ${target.partition} already holds root. It is saved as the stock copy anyway."
+                )
+            }
+        }
+    }
+
     /** Reads the live partition into the app's own storage. Required before patching: there is no other backup. */
     fun backupLocalBoot() {
         val target = local.target ?: return
         if (local.phase != LocalPhase.READY && local.phase != LocalPhase.FAILED) return
         local = local.copy(
             phase = LocalPhase.BACKING_UP, line = "Reading ${target.partition} from this phone",
-            failure = null, detail = null
+            failure = null, detail = null, note = null
         )
         viewModelScope.launch {
-            val result = withContext(Dispatchers.IO) {
+            val outcome = withContext(Dispatchers.IO) {
                 try {
-                    LocalRoot.backup(target, File(localDir(), "stock_${target.partition}.img"))
+                    readStockBackup(target)
                 } catch (e: Exception) {
-                    LocalRoot.ReadResult.Failed("Reading the partition failed: ${e.message ?: e.javaClass.simpleName}", null)
+                    BackupOutcome.Failed("Reading the partition failed: ${e.message ?: e.javaClass.simpleName}", null)
                 }
             }
-            local = when (result) {
-                is LocalRoot.ReadResult.Done -> local.copy(
+            local = when (outcome) {
+                is BackupOutcome.Ready -> local.copy(
                     phase = LocalPhase.BACKED_UP, line = null,
-                    backupFile = result.file, backupSha256 = result.sha256
+                    backupFile = outcome.file, backupSha256 = outcome.sha256, note = outcome.note
                 )
-                is LocalRoot.ReadResult.Failed -> local.copy(
-                    phase = LocalPhase.FAILED, line = null, failure = result.reason, detail = result.detail
+                is BackupOutcome.Failed -> local.copy(
+                    phase = LocalPhase.FAILED, line = null, failure = outcome.reason, detail = outcome.detail
                 )
             }
         }
@@ -1339,6 +1445,210 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun resetLocalRoot() {
         if (local.phase in setOf(LocalPhase.CHECKING, LocalPhase.BACKING_UP, LocalPhase.PATCHING, LocalPhase.FLASHING)) return
         local = LocalRootState()
+    }
+
+    // ---- Restore stock on this phone (no cable, no second phone) ----
+
+    /** Asks `su` for root, finds the partition and looks for the stock copy saved earlier. */
+    fun checkRestore() {
+        if (restore.phase == RestorePhase.CHECKING || restore.phase == RestorePhase.WORKING) return
+        restore = RestoreState(phase = RestorePhase.CHECKING, line = "Asking for root access")
+        viewModelScope.launch {
+            val rooted = withContext(Dispatchers.IO) {
+                try {
+                    LocalRoot.hasRoot()
+                } catch (_: Exception) {
+                    false
+                }
+            }
+            if (!rooted) {
+                restore = RestoreState(
+                    phase = RestorePhase.NO_ROOT,
+                    failure = "This phone did not grant root to the app. Check the root manager's prompt or its " +
+                        "app list, allow HermesSU, and try again."
+                )
+                return@launch
+            }
+            val found: Pair<LocalRoot.Target?, File?> = withContext(Dispatchers.IO) {
+                try {
+                    val target = LocalRoot.detectTarget()
+                    val saved = target?.let { stockCopyOf(it) }?.takeIf { it.isFile && it.length() > 0 }
+                    target to saved
+                } catch (_: Exception) {
+                    null to null
+                }
+            }
+            val target = found.first
+            restore = if (target == null || target.size == null) {
+                RestoreState(
+                    phase = RestorePhase.FAILED,
+                    failure = "Root works, but this phone's boot partition could not be found or sized."
+                )
+            } else {
+                RestoreState(phase = RestorePhase.READY, target = target, saved = found.second)
+            }
+        }
+    }
+
+    /** Uses the stock copy this app saved earlier on this phone. */
+    fun useSavedStock() {
+        val target = restore.target ?: return
+        val saved = restore.saved ?: return
+        if (restore.phase != RestorePhase.READY) return
+        prepareRestoreImage(target, saved)
+    }
+
+    /** Copies a file the person picked into the app's storage and checks it. */
+    fun pickRestoreImage(uri: Uri) {
+        val target = restore.target ?: return
+        if (restore.phase != RestorePhase.READY) return
+        restore = restore.copy(
+            phase = RestorePhase.CHECKING, line = "Reading the file",
+            image = null, report = null, failure = null, detail = null, note = null
+        )
+        viewModelScope.launch {
+            val copied = withContext(Dispatchers.IO) {
+                val file = File(localDir(), "restore_picked.img")
+                try {
+                    val input = getApplication<Application>().contentResolver.openInputStream(uri)
+                        ?: throw IOException("The file could not be opened")
+                    input.use { source ->
+                        file.outputStream().use { sink ->
+                            val buffer = ByteArray(64 * 1024)
+                            var total = 0L
+                            while (true) {
+                                val n = source.read(buffer)
+                                if (n < 0) break
+                                total += n
+                                // A boot image can never be larger than its own partition.
+                                if (total > (target.size ?: MAX_PICKED_BYTES)) {
+                                    throw IOException("That file is larger than the ${target.partition} partition")
+                                }
+                                sink.write(buffer, 0, n)
+                            }
+                        }
+                    }
+                    PickOutcome(file, null, null)
+                } catch (e: Exception) {
+                    file.delete()
+                    PickOutcome(null, null, e.message ?: e.javaClass.simpleName)
+                }
+            }
+            val file = copied.file
+            if (file == null) {
+                restore = restore.copy(
+                    phase = RestorePhase.READY, line = null,
+                    failure = "Could not read that file: ${copied.error ?: "unknown error"}"
+                )
+            } else {
+                prepareRestoreImage(target, file)
+            }
+        }
+    }
+
+    /**
+     * Checks [file] against the partition and refuses it when it already holds root. A file that cannot be
+     * unpacked is allowed through with a note, because an image this app cannot read is still a valid
+     * way back; the person confirms before anything is written.
+     */
+    private fun prepareRestoreImage(target: LocalRoot.Target, file: File) {
+        restore = restore.copy(
+            phase = RestorePhase.CHECKING, line = "Checking the image",
+            image = null, report = null, failure = null, detail = null, note = null
+        )
+        viewModelScope.launch {
+            val checked: Pair<BootImageCheck.Report?, BootImageKind?> = withContext(Dispatchers.IO) {
+                try {
+                    val report = BootImageCheck.inspect(file, target.fetcherTarget())
+                    val kind = if (report.usable) BootState.classify(getApplication<Application>(), file) else null
+                    report to kind
+                } catch (_: Exception) {
+                    null to null
+                }
+            }
+            val report = checked.first
+            val kind = checked.second
+            val isSaved = file == restore.saved
+            restore = when {
+                report == null -> restore.copy(
+                    phase = RestorePhase.READY, line = null,
+                    failure = "The image could not be checked."
+                )
+                !report.usable -> restore.copy(
+                    phase = RestorePhase.READY, line = null,
+                    failure = report.problems.joinToString(" ")
+                )
+                kind == BootImageKind.PATCHED -> restore.copy(
+                    phase = RestorePhase.READY, line = null,
+                    saved = if (isSaved) null else restore.saved,
+                    failure = "This image already contains root, so writing it would not remove root. " +
+                        "Use the original ${target.partition} image from this phone's firmware."
+                )
+                else -> restore.copy(
+                    phase = RestorePhase.READY, line = null,
+                    image = file, report = report,
+                    note = if (kind == BootImageKind.UNKNOWN) {
+                        "Could not check whether this image contains root. Make sure it is the original one."
+                    } else {
+                        null
+                    }
+                )
+            }
+            // A rejected pick is not kept around.
+            if (restore.image == null && !isSaved) file.delete()
+        }
+    }
+
+    /** Writes the checked stock image to the live partition, then reads it back. The screen asks first. */
+    fun startRestore() {
+        val target = restore.target ?: return
+        val image = restore.image ?: return
+        val report = restore.report ?: return
+        if (restore.phase != RestorePhase.READY && restore.phase != RestorePhase.FAILED) return
+        restore = restore.copy(
+            phase = RestorePhase.WORKING, line = "Writing ${target.partition}",
+            failure = null, detail = null, rebootMessage = null
+        )
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                try {
+                    LocalRoot.write(target, image, report.sha256)
+                } catch (e: Exception) {
+                    LocalRoot.WriteResult.Failed("Writing failed: ${e.message ?: e.javaClass.simpleName}", null)
+                }
+            }
+            restore = when (result) {
+                LocalRoot.WriteResult.Done -> restore.copy(phase = RestorePhase.DONE, line = null)
+                is LocalRoot.WriteResult.Failed -> restore.copy(
+                    phase = RestorePhase.FAILED, line = null, failure = result.reason, detail = result.detail
+                )
+            }
+        }
+    }
+
+    fun rebootAfterRestore() {
+        viewModelScope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                try {
+                    LocalRoot.reboot()
+                } catch (_: Exception) {
+                    false
+                }
+            }
+            restore = restore.copy(
+                rebootMessage = if (ok) {
+                    "The phone is restarting."
+                } else {
+                    "The phone did not confirm the restart. Restart it by hand."
+                }
+            )
+        }
+    }
+
+    fun resetRestore() {
+        if (restore.phase == RestorePhase.CHECKING || restore.phase == RestorePhase.WORKING) return
+        File(localDir(), "restore_picked.img").delete()
+        restore = RestoreState()
     }
 
     // ---- Console ----

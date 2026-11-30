@@ -9,6 +9,9 @@ import java.util.concurrent.TimeUnit
 /** How long root lasts on this phone. */
 enum class RootHold { PERMANENT, TEMPORARY, JAILBREAK, UNKNOWN }
 
+/** What a boot image file holds, as far as it can be told: root inside it, no root, or not readable. */
+enum class BootImageKind { PATCHED, STOCK, UNKNOWN }
+
 /**
  * Finds out whether root on THIS phone lives in the boot image on disk (permanent) or only in the running
  * system (temporary, or a "jailbreak" where KernelSU is loaded into the running kernel after boot).
@@ -23,46 +26,70 @@ enum class RootHold { PERMANENT, TEMPORARY, JAILBREAK, UNKNOWN }
  */
 object BootState {
 
-    private enum class Image { PATCHED, STOCK, UNKNOWN }
-
     fun hold(context: Context, kind: RootProbe.Kind): RootHold {
         // APatch only works from a patched kernel on disk.
         if (kind == RootProbe.Kind.APATCH) return RootHold.PERMANENT
-        return when (inspect(context)) {
-            Image.PATCHED -> RootHold.PERMANENT
-            Image.STOCK ->
+        return when (inspectLive(context)) {
+            BootImageKind.PATCHED -> RootHold.PERMANENT
+            BootImageKind.STOCK ->
                 if (kind == RootProbe.Kind.KERNELSU) RootHold.JAILBREAK else RootHold.TEMPORARY
-            Image.UNKNOWN -> RootHold.UNKNOWN
+            BootImageKind.UNKNOWN -> RootHold.UNKNOWN
         }
     }
 
-    private fun inspect(context: Context): Image {
-        val tool = File(context.applicationInfo.nativeLibraryDir, "libbootimg.so")
-        if (!tool.exists()) return Image.UNKNOWN
-        val target = LocalRoot.detectTarget() ?: return Image.UNKNOWN
-        val work = File(context.cacheDir, "boot-state")
+    /**
+     * Copies the partition this phone would start from next time to a private folder through `su`, looks
+     * at the copy with [classify] and deletes it. Needs root already working; blocking.
+     */
+    fun inspectLive(context: Context): BootImageKind {
+        val target = LocalRoot.detectTarget() ?: return BootImageKind.UNKNOWN
+        val work = File(context.cacheDir, "boot-live-${System.nanoTime()}")
         work.deleteRecursively()
-        if (!work.mkdirs()) return Image.UNKNOWN
+        if (!work.mkdirs()) return BootImageKind.UNKNOWN
         try {
-            val image = File(work, "boot.img")
-            if (LocalRoot.backup(target, image) !is LocalRoot.ReadResult.Done) return Image.UNKNOWN
+            val image = File(work, "live.img")
+            if (LocalRoot.backup(target, image) !is LocalRoot.ReadResult.Done) return BootImageKind.UNKNOWN
+            return classify(context, image)
+        } finally {
+            work.deleteRecursively()
+        }
+    }
+
+    /**
+     * Says whether [image] already carries a root solution. Read-only: the file is unpacked in a private
+     * scratch folder, never changed. Anything that cannot be read or unpacked is UNKNOWN, never a guess.
+     */
+    fun classify(context: Context, image: File): BootImageKind {
+        val tool = File(context.applicationInfo.nativeLibraryDir, "libbootimg.so")
+        if (!tool.exists() || !image.isFile) return BootImageKind.UNKNOWN
+        // One folder per call: the home screen and the restore screen may ask at the same moment.
+        val work = File(context.cacheDir, "boot-state-${System.nanoTime()}")
+        work.deleteRecursively()
+        if (!work.mkdirs()) return BootImageKind.UNKNOWN
+        try {
+            val copy = File(work, "boot.img")
+            Os.symlink(image.absolutePath, copy.absolutePath)
 
             val bin = File(work, "magiskboot")
             Os.symlink(tool.absolutePath, bin.absolutePath)
-            if (run(work, bin, "unpack", "boot.img") != 0) return Image.UNKNOWN
-            if (!File(work, "ramdisk.cpio").isFile) return Image.UNKNOWN
+            if (run(work, bin, "unpack", "boot.img") != 0) return BootImageKind.UNKNOWN
+            if (!File(work, "ramdisk.cpio").isFile) return BootImageKind.UNKNOWN
 
             // Exit code of `cpio test` (documented by Magisk): 0 stock, otherwise bit 0 = patched by Magisk and
             // bit 1 = patched by an unsupported tool. Only the plain 0 and 1 are acted on; 2 and 3 stay UNKNOWN.
             when (run(work, bin, "cpio", "ramdisk.cpio", "test")) {
-                1 -> return Image.PATCHED
+                1 -> return BootImageKind.PATCHED
                 0 -> Unit
-                else -> return Image.UNKNOWN
+                else -> return BootImageKind.UNKNOWN
             }
             // KernelSU in module form carries its module inside the ramdisk.
-            return if (run(work, bin, "cpio", "ramdisk.cpio", "exists kernelsu.ko") == 0) Image.PATCHED else Image.STOCK
+            return if (run(work, bin, "cpio", "ramdisk.cpio", "exists kernelsu.ko") == 0) {
+                BootImageKind.PATCHED
+            } else {
+                BootImageKind.STOCK
+            }
         } catch (_: Exception) {
-            return Image.UNKNOWN
+            return BootImageKind.UNKNOWN
         } finally {
             work.deleteRecursively()
         }

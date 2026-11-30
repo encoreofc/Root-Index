@@ -97,7 +97,8 @@ fun LocalRootScreen(vm: MainViewModel, onBack: () -> Unit) {
                     Column(Modifier.fillMaxWidth().padding(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         IconBadge(I.Check, tint = C.ok)
                         Text("Backup read and checked", style = T.h2)
-                                            }
+                        if (local.note != null) Text(local.note, style = T.small)
+                    }
                 }
                 GhostButton("Save a copy of the backup") {
                     backupSaver.launch("stock_${local.target?.partition ?: "boot"}.img")
@@ -125,7 +126,7 @@ fun LocalRootScreen(vm: MainViewModel, onBack: () -> Unit) {
                     Column(Modifier.fillMaxWidth().padding(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         IconBadge(I.Check, tint = C.ok)
                         Text("Image patched", style = T.h2)
-                                            }
+                    }
                 }
                 GhostButton("Save a copy of the patched image") {
                     patchedSaver.launch("patched_${local.target?.partition ?: "boot"}.img")
@@ -143,11 +144,11 @@ fun LocalRootScreen(vm: MainViewModel, onBack: () -> Unit) {
                     Column(Modifier.fillMaxWidth().padding(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         IconBadge(I.Check, tint = C.ok)
                         Text("Written and confirmed", style = T.h2)
-                                            }
+                    }
                 }
                 PrimaryButton("Restart this phone", I.Usb) { vm.rebootLocalDevice() }
                 if (local.rebootMessage != null) Centered(local.rebootMessage)
-                            }
+            }
 
             LocalPhase.FAILED -> {
                 ProblemCard("It did not work", listOfNotNull(local.failure), local.detail)

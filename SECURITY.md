@@ -33,4 +33,4 @@ Useful to include: the version (Settings shows it), the phone model and Android 
 - The app talks to other phones only over the USB cable. It has no network code of its own, no analytics and no
   crash reporting. The only network access is the CI build downloading its sources.
 - `QUERY_ALL_PACKAGES` is needed only to list installed apps in Settings > Superuser, so each can be allowed or denied.
-- Known open items are listed in `HANDOFF.md` (for example the uid-reuse limit of `hsud`).
+- Known open items are listed in `HANDOFF.md`.

@@ -56,12 +56,8 @@ Android app `com.hermessu.app` (GPL-3.0)। কাজ: ফোন root করা 
 - **Accessibility/global:** টাচ টার্গেট ≥ ৪৮dp, টেক্সট কনট্রাস্ট AA, রং ছাড়াও লেখা/আকৃতিতে অবস্থা বোঝা যায়, back/chevron আইকন RTL-এ উল্টে যায়।
 - **যাচাই:** এই sandbox-এ kotlinc ছিল না, তাই **compile হয়নি**; শুধু brace/paren মেলানো আর হাতে পড়া হয়েছে। প্রথমে CI চালিয়ে compile error থাকলে ঠিক করতে হবে। আসল ফোনে haptic ও চেহারা দেখা হয়নি।
 
-## Step 5 — hsud: অ্যাপের নিজের root daemon (২৯ নভেম্বর ২০২৬)
-Owner-এর সিদ্ধান্ত: অ্যাপ নিজের root কমান্ডের জন্য Magisk-এর `su` না ডেকে বুটে একবার চালু হওয়া ছোট C daemon `hsud` ব্যবহার করবে। শুধু আগে থেকে root করা (unlocked+flashed) ফোনে কাজ করবে। Magisk-এর boot-patch/SELinux আর অন্য অ্যাপের root আগের মতোই।
-- **ধাপ ১ (সোর্স, sandbox-এ ৪৭টা টেস্ট পাস, ASAN/UBSAN সহ):** `app/src/main/cpp/hsud.c`। abstract socket `hermessu.hsud.v1`, প্রোটোকল ফাইলের মাথার কমেন্টে (REQ_PING/REQ_RUN, status byte 0x00 denied / 0x01 ok / 0x02 protocol / 0x03 fail, শেষে `0xFF + exit code` ফ্রেম)। caller চেনা হয় SO_PEERCRED দিয়ে। admin থাকে `/data/adb/hsud/admin` ফাইলে (`uid package`), আর `/data/system/packages.list`-এ package+uid মিললে তবেই বৈধ। `hsud set-admin <uid> <pkg>`, `hsud clear-admin`, `hsud serve [-f]`।
-- **ধাপ ২ (build):** `app/build.gradle.kts`-এ `BuildHsudTask` NDK `27.2.12479018`-এর clang দিয়ে arm64 `libhsud.so` (আসলে PIE executable) বানায়; workflow-তে `sdkmanager` দিয়ে ওই NDK আগে নামানো হয় আর APK-তে ELF যাচাই হয়। **CI-তে এখনো চলেনি।**
-- **বাকি ধাপ:** (৩) `HsudSetup.kt`: APK-র `libhsud.so` `/data/adb/hsud/hsud`-এ কপি, `service.d` স্ক্রিপ্ট বসানো, `set-admin` চালানো (Magisk su দিয়ে, একবার); (৪) Kotlin client (abstract socket-এ কথা বলা); (৫) অ্যাপের নিজের root কল `su -c` থেকে hsud-এ সরানো।
-- **অযাচাইকৃত:** আসল ফোনে চালানো, bionic/NDK compile, SELinux এই socket-এ connect করতে দেয় কিনা, ফোনের `packages.list` ফরম্যাট। জানা সীমা: HermesSU uninstall করে একই package name দিয়ে অন্য key-র অ্যাপ একই uid পেলে সে root পাবে (পরে signature মিলিয়ে বন্ধ করা যাবে)।
+## Step 5 — hsud (সরানো হয়েছে, Step 13 দেখো)
+অ্যাপের নিজের root daemon `hsud` এখানে বানানো হয়েছিল, কিন্তু অ্যাপের কোথাও সংযোগ হয়নি। Step 13-এ `hsud.c`, তার Gradle task, NDK ধাপ আর CI যাচাই পুরোপুরি সরানো হয়েছে। অ্যাপের root কল আগের মতোই `su -c` দিয়ে চলে।
 
 ## Step 6 — iOS-স্টাইল নতুন UI, Home, Temp/Permanent, Terminal (৩০ নভেম্বর ২০২৬)
 root-এর মূল logic (data/su, data/patch, Flasher, daemon) ছোঁয়া হয়নি। **এই sandbox-এ kotlinc/gradle ছিল না: কিছুই compile হয়নি। প্রথমে CI চালাতে হবে।**
@@ -108,7 +104,7 @@ root-এর মূল logic (data/su, data/patch, Flasher, daemon) ছোঁয�
 Owner-এর চূড়ান্ত সিদ্ধান্ত: অ্যাপের নাম **HermesSU**। `scripts/rename-to-hermessu.sh` দিয়ে পুরোটা যান্ত্রিকভাবে বদলানো হয়েছে।
 - package: `com.rootindex.app` → `com.hermessu.app` (ফোল্ডার `java/com/hermessu`)। daemon-এর `APP_PACKAGE_NAME` ও version name `31.1-hermessu` এখন এটাই।
 - দেখা নাম: Root Index / RootIndex → HermesSU। env: `ROOTINDEX_*` → `HERMESSU_*`। CI artifact: `HermesSU-release`, `HermesSU-DEV-INSECURE`।
-- নিজস্ব root daemon: `riod` → `hsud` (`cpp/hsud.c`, `libhsud.so`, `/data/adb/hsud`, abstract socket `hermessu.hsud.v1`)। পুরোনো পাতার "riod" মানে এখনকার `hsud`।
+- নিজস্ব root daemon `riod`/`hsud` পরে সরানো হয়েছে (Step 13)।
 - **পুরোনো নামে patch করা সব ফোন আবার patch করতে হবে** (daemon এখন নতুন package ছাড়া manager মানে না)। পুরোনো নামের অ্যাপ আর HermesSU আলাদা অ্যাপ, একটার ওপর আরেকটা আপডেট হয় না।
 - GitHub repo/zip-এর নাম (`Root-Index-main`) ইচ্ছা করে ছোঁয়া হয়নি।
 - যাচাই: compile/CI-তে চলেনি। প্রথমে CI চালিয়ে দেখো।
@@ -135,7 +131,7 @@ Owner-এর চূড়ান্ত সিদ্ধান্ত: অ্যা�
 - **কেন সতর্কতা:** বদলানোয় image-এর signature মেলে না; unlocked bootloader এটা মানে, ফ্লো unlock আবার চেক করে। `vbmeta_system` ইমেজ ভুল করে দিলে ধরা পড়বে না (header একই ধরনের), তাই UI-র লেখায় "ফোনের নিজের vbmeta.img" বলা আছে।
 - **`cpio test` exit code যাচাই হলো:** Magisk-এর নথি অনুযায়ী 0 = stock, bit 0 = Magisk, bit 1 = unsupported; `exists` 0 মানে আছে। `BootState`-এর যুক্তি মেলে।
 - **README ঠিক হলো:** আর "bundled Magisk app" লেখা নেই; HermesSU নিজেই manager।
-- **ইচ্ছা করে করা হয়নি:** `hsud` এখনো অ্যাপে ব্যবহার হয় না (Step 5-এর ধাপ ৩–৫ বাকি)। এটা প্রতিটা root কলের পথ বদলায় আর SELinux-এ socket connect হয় কিনা অজানা, তাই আসল ফোনের প্রথম test-এর আগে সংযোগ করা হয়নি।
+- `hsud` তখনো অ্যাপে ব্যবহার হতো না; পরে Step 13-এ সরানো হয়েছে।
 - **এখনো অযাচাইকৃত:** v31.1 daemon-এর APK signature block check, `fastboot boot` (Temporary) কোন ফোনে চলে, preinit device, 32-bit।
 
 ## Step 12 — বাকি অযাচাইকৃত জিনিস সার্চে মেলানো (৩০ নভেম্বর ২০২৬)
@@ -145,5 +141,14 @@ Owner-এর চূড়ান্ত সিদ্ধান্ত: অ্যা�
 - **APK signature block চেক:** "core: full check apk sig block" (PR #10186, commit a5f25e2) merge হয়েছে ২৬ অক্টোবর, অর্থাৎ v31.1 রিলিজের (২৫ অক্টোবর, commit 0972f67) পরে। তারিখ থেকে বোঝা যায় এটা v31.1 tag-এ নেই (tag-এর সোর্স নিজে পড়িনি)। **ভবিষ্যতে Magisk ভার্সন বাড়ালে** এই কড়া চেক আমাদের zip-comment বসানো ও `apksigner`-এ আবার sign করা APK-র ওপর আবার যাচাই করতে হবে।
 - **patch script-এর ফাইল:** master-এর `boot_patch.sh`-এর তালিকা `boot_patch.sh`, `util_functions.sh`, `magiskinit`, `magisk`, `init-ld`। stub.apk নেই। এটা `BootPatcher.ASSET_FILES`-এর সাথে মেলে (v31.1 tag-এর ফাইল নিজে পড়া হয়নি, master দেখা হয়েছে)।
 - **preinit device:** Magisk-এর নথি অনুযায়ী pre-init storage শুধু module-এর `sepolicy.rule` boot-এর আগে পড়ার জন্য। cable দিয়ে patch করলে `PREINITDEVICE` ফাঁকা থাকে (wrapper-এ `BOOTMODE=false`), তাই `sepolicy.rule`-ওয়ালা module এর rule নাও পেতে পারে। su নিজে এতে আটকায় বলে প্রমাণ পাইনি, কিন্তু আসল ফোনে ছাড়া নিশ্চিত নই।
-**Sandbox-এ চালানো:** `test_apk_trust.py` ৮টাই পাস; তিনটা shell script-এর syntax ঠিক; `hsud.c` gcc `-Wall -Wextra` দিয়ে কোনো warning ছাড়া compile (glibc, bionic নয়)।
-**এখনো আসল ফোন ছাড়া জানা যায় না:** `fastboot boot` কোন ফোনে চলে, `hsud` socket-এ SELinux connect দেয় কিনা, v31.1 daemon-এর manager চেক আমাদের APK-তে পাস করে কিনা।
+**Sandbox-এ চালানো:** `test_apk_trust.py` ৮টাই পাস; তিনটা shell script-এর syntax ঠিক।
+**এখনো আসল ফোন ছাড়া জানা যায় না:** `fastboot boot` কোন ফোনে চলে, v31.1 daemon-এর manager চেক আমাদের APK-তে পাস করে কিনা।
+
+## Step 13 — Restore stock (এই ফোনেই), hsud সরানো (৩০ নভেম্বর ২০২৬)
+**compile হয়নি (sandbox-এ kotlinc নেই), আসল ফোনে চলেনি। CI সবুজ হওয়া দরকার।** আগের চ্যাটের কাজ লিমিটে কেটে যায়; শুধু `RestoreScreen.kt` সেভ ছিল, বাকিটা এই ধাপে আবার লেখা হয়েছে।
+- **Restore (cable ছাড়া):** Home-এ root চালু থাকলে "Restore stock" কার্ড আসে → `RestoreScreen`। ফোনের নিজের partition-এ stock image লেখে (`LocalRoot.write`: hash আবার মেলানো, partition-এর চেয়ে বড় হলে অস্বীকার, লেখার পর পড়ে মেলানো)। শেষে "Restart this phone"।
+- **image কোথা থেকে:** (১) এই ফোনে আগে সেভ করা stock কপি `files/local/stock_<partition>.img`, নয়তো (২) ফাইল বেছে নেওয়া। দুটোই `BootImageCheck` আর নতুন `BootState.classify` দিয়ে যাচাই হয়। **root-ওয়ালা (patched) image অস্বীকার করা হয়।** পড়া না গেলে (UNKNOWN) নোট দিয়ে অনুমতি দেয়, লেখার আগে নিশ্চিত করতে হয়।
+- **stock কপি রক্ষা:** `MainViewModel.backupLocalBoot` আর live partition দিয়ে সরাসরি পুরোনো stock কপি ওভাররাইট করে না। নতুন পড়াটা `.new` ফাইলে যায়, `classify` করে: STOCK হলে তবেই কপি বদলায়; PATCHED/UNKNOWN আর আগের কপি থাকলে আগেরটা রাখা ও ব্যবহার হয় (নোট দেখায়); PATCHED আর কোনো আগের কপি নেই হলে patch আটকায় (root-এর ওপর root হবে না); UNKNOWN আর আগের কপি নেই হলে সেভ হয় নোট সহ।
+- **`BootState`:** public `BootImageKind { PATCHED, STOCK, UNKNOWN }`, `classify(context, file)`, `inspectLive(context)`। প্রতিবার আলাদা scratch folder (Home আর Restore একসাথে চালালে ধাক্কা লাগে না)।
+- **hsud সরানো:** `cpp/hsud.c`, `BuildHsudTask`, NDK 27.2.12479018 ধাপ, `ndkVersion`, `libhsud.so` চেক, আর CI-র "Check hsud inside the APK" মুছে গেছে। Magisk-এর নিজের NDK (`build-custom-magisk.sh`) আলাদা, ছোঁয়া হয়নি।
+- **এখনো অযাচাইকৃত:** পুরো Kotlin compile; `su` দিয়ে `dd`-এ তৈরি root-মালিকানার `.new` ফাইল `Files.move` করা SELinux-এ চলে কিনা (না চললে copy+delete-এ নামে); আসল ফোনে restore, reboot আর reboot-এর পর boot।
