@@ -52,7 +52,8 @@ object BootState {
             if (run(work, bin, "unpack", "boot.img") != 0) return Image.UNKNOWN
             if (!File(work, "ramdisk.cpio").isFile) return Image.UNKNOWN
 
-            // Exit code of `cpio test`: 0 stock, 1 patched by the Magisk family, anything else: not understood.
+            // Exit code of `cpio test` (documented by Magisk): 0 stock, otherwise bit 0 = patched by Magisk and
+            // bit 1 = patched by an unsupported tool. Only the plain 0 and 1 are acted on; 2 and 3 stay UNKNOWN.
             when (run(work, bin, "cpio", "ramdisk.cpio", "test")) {
                 1 -> return Image.PATCHED
                 0 -> Unit

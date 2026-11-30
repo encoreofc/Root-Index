@@ -20,6 +20,7 @@ object Flasher {
 
     private const val WRITE_TIMEOUT_MS = 120_000
     private val ALLOWED = Regex("(init_)?boot(_[ab])?")
+    private val VBMETA = Regex("vbmeta(_[ab])?")
 
     /**
      * [partition] is the one the image was made for and [sha256] the hash it had when it was checked.
@@ -68,6 +69,56 @@ object Flasher {
             onStage("Writing $partition")
             writing = true
             val written = client.sendCommand("flash:$partition", WRITE_TIMEOUT_MS)
+            return if (written.okay) {
+                Result.Done
+            } else {
+                Result.Failed("The phone did not confirm the write.", raw(written), true)
+            }
+        } catch (e: Exception) {
+            return Result.Failed("Flashing failed: ${e.message ?: e.javaClass.simpleName}", null, writing)
+        }
+    }
+
+    /**
+     * Writes one vbmeta image (made by [com.hermessu.app.data.boot.VbmetaImage], or the untouched stock one) to
+     * the vbmeta partition of the slot in use. Same rules as [flash]: the checks are repeated against the phone
+     * right before the write. [sha256] is the hash the image had when it was prepared.
+     * Blocking; call from a background thread.
+     */
+    fun flashVbmeta(
+        client: FastbootClient,
+        image: File,
+        sha256: String,
+        onStage: (String) -> Unit,
+        onBytes: (Int) -> Unit
+    ): Result {
+        var writing = false
+        try {
+            onStage("Checking the phone and the image")
+            val unlocked = client.getVar("unlocked")
+            val isUnlocked = unlocked == "yes" || (unlocked != "no" && client.getVar("secure") == "no")
+            if (!isUnlocked) return refuse("The phone does not report an unlocked bootloader.")
+
+            val target = BootImageFetcher.detectVbmeta(client)
+                ?: return refuse("This phone has no vbmeta partition, so there is nothing to change here.")
+            if (!VBMETA.matches(target.partition)) return refuse("This app only writes vbmeta, not ${target.partition}.")
+            if (!image.isFile) return refuse("The image file is no longer there.")
+            if (image.length() > target.size) return refuse("The image is larger than the ${target.partition} partition.")
+            if (hash(image) != sha256) return refuse("The image changed after it was checked.")
+            val limit = BootImageFetcher.parseSize(client.getVar("max-download-size"))
+            if (limit != null && image.length() > limit) {
+                return refuse("The image is larger than the phone accepts in one transfer.")
+            }
+
+            onStage("Sending the image")
+            val sent = client.upload(image, onBytes)
+            if (!sent.okay) {
+                return Result.Failed("The image did not reach the phone. Nothing was written.", raw(sent), false)
+            }
+
+            onStage("Writing ${target.partition}")
+            writing = true
+            val written = client.sendCommand("flash:${target.partition}", WRITE_TIMEOUT_MS)
             return if (written.okay) {
                 Result.Done
             } else {

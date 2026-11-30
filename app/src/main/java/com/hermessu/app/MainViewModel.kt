@@ -14,6 +14,7 @@ import com.hermessu.app.data.adb.AdbKey
 import com.hermessu.app.data.adb.InstallResult
 import com.hermessu.app.data.adb.RootCheck
 import com.hermessu.app.data.boot.BootImageCheck
+import com.hermessu.app.data.boot.VbmetaImage
 import com.hermessu.app.data.console.ConsoleCommand
 import com.hermessu.app.data.log.DebugLog
 import com.hermessu.app.data.flash.BootOnce
@@ -147,6 +148,34 @@ data class FlashState(
     val rebootMessage: String? = null
 )
 
+/**
+ * READY   a vbmeta image was picked and checked; either version of it can be written
+ * WORKING sending or writing it
+ * DONE    the phone confirmed the write
+ * FAILED  the file was refused or the write did not go through (a refused file leaves no image behind)
+ */
+enum class VbmetaPhase { IDLE, READY, WORKING, DONE, FAILED }
+
+/** DISABLE writes the copy with verification switched off; STOCK writes the picked file unchanged. */
+enum class VbmetaKind { DISABLE, STOCK }
+
+data class VbmetaState(
+    val phase: VbmetaPhase = VbmetaPhase.IDLE,
+    val kind: VbmetaKind = VbmetaKind.DISABLE,
+    /** The picked file as it is, and its hash. */
+    val stock: File? = null,
+    val stockSha256: String? = null,
+    /** The same file with verification switched off, and its hash. */
+    val off: File? = null,
+    val offSha256: String? = null,
+    /** Soft note, such as "this image already has verification switched off". */
+    val note: String? = null,
+    val stage: String? = null,
+    val failure: String? = null,
+    val reply: String? = null,
+    val partlyWritten: Boolean = false
+)
+
 /** Temporary root starts the phone once from the patched image; permanent root writes it. */
 enum class RootMode { TEMPORARY, PERMANENT }
 
@@ -257,6 +286,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     var flashSent by mutableLongStateOf(0L)
         private set
 
+    var vbmeta by mutableStateOf(VbmetaState())
+        private set
+
     /** Which of the two flows the person chose on Home. */
     var mode by mutableStateOf(RootMode.PERMANENT)
         private set
@@ -307,7 +339,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Looks for a phone already sitting in fastboot mode and connects to it if found. */
     fun scan() {
         // Any USB event triggers a scan. Reopening the link in the middle of a write would cut it off.
-        if (flash.phase == FlashPhase.WORKING || bootOnce.phase == BootOncePhase.WORKING) return
+        if (flash.phase == FlashPhase.WORKING || bootOnce.phase == BootOncePhase.WORKING ||
+            vbmeta.phase == VbmetaPhase.WORKING
+        ) return
         val device = usb.findFastbootDevice()
         if (device == null) {
             disconnectClient()
@@ -353,6 +387,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 bootProgress = 0L
                 clearPatch()
                 flash = FlashState()
+                vbmeta = VbmetaState()
                 bootOnce = BootOnceState()
                 verify = VerifyState()
                 manager = ManagerState()
@@ -637,7 +672,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
                     // Only a phone with no vbmeta partition needs the flag patched inside the boot image.
                     val hasVbmeta = listOf("vbmeta", "vbmeta_a").any {
-                        BootImageFetcher.parseSize(c.getVar("partition-size:$it")) != null
+                        BootImageFetcher.parsePartitionSize(c.getVar("partition-size:$it")) != null
                     }
                     val out = File(bootDir(), "patched_${target.partition}.img")
                     val result = patcher.patch(
@@ -718,7 +753,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun imagesInUse(): Boolean =
-        patch.phase == PatchPhase.WORKING || flash.phase == FlashPhase.WORKING || bootOnce.phase == BootOncePhase.WORKING
+        patch.phase == PatchPhase.WORKING || flash.phase == FlashPhase.WORKING ||
+            bootOnce.phase == BootOncePhase.WORKING || vbmeta.phase == VbmetaPhase.WORKING
 
     // ---- Flash step ----
 
@@ -801,6 +837,102 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (flash.phase == FlashPhase.WORKING) return
         flashSent = 0L
         flash = FlashState()
+    }
+
+    // ---- vbmeta: switch verified boot off (optional), or put the stock image back ----
+
+    /** Copies a vbmeta image the person picked into the app's storage, checks it and prepares both versions. */
+    fun pickVbmeta(uri: Uri) {
+        if (vbmeta.phase == VbmetaPhase.WORKING || imagesInUse()) return
+        vbmeta = VbmetaState(phase = VbmetaPhase.WORKING, stage = "Checking the file")
+        viewModelScope.launch {
+            val next = withContext(Dispatchers.IO) {
+                val stock = File(bootDir(), "vbmeta_stock.img")
+                val off = File(bootDir(), "vbmeta_off.img")
+                try {
+                    val input = getApplication<Application>().contentResolver.openInputStream(uri)
+                        ?: throw IOException("The file could not be opened")
+                    input.use { source ->
+                        stock.outputStream().use { sink ->
+                            val buffer = ByteArray(16 * 1024)
+                            var copied = 0L
+                            while (true) {
+                                val n = source.read(buffer)
+                                if (n < 0) break
+                                copied += n
+                                if (copied > VbmetaImage.MAX_BYTES) {
+                                    throw IOException("That file is too large to be a vbmeta image")
+                                }
+                                sink.write(buffer, 0, n)
+                            }
+                        }
+                    }
+                    when (val result = VbmetaImage.prepare(stock, off)) {
+                        is VbmetaImage.Result.Rejected -> {
+                            stock.delete()
+                            off.delete()
+                            VbmetaState(phase = VbmetaPhase.FAILED, failure = result.reason)
+                        }
+                        is VbmetaImage.Result.Ready -> VbmetaState(
+                            phase = VbmetaPhase.READY,
+                            stock = stock, stockSha256 = result.stockSha256,
+                            off = off, offSha256 = result.offSha256,
+                            note = if (result.alreadyOff) "This image already has verification switched off." else null
+                        )
+                    }
+                } catch (e: Exception) {
+                    stock.delete()
+                    off.delete()
+                    VbmetaState(
+                        phase = VbmetaPhase.FAILED,
+                        failure = "Could not read that file: ${e.message ?: e.javaClass.simpleName}"
+                    )
+                }
+            }
+            vbmeta = next
+        }
+    }
+
+    /** Writes the vbmeta image. The screen asks for confirmation first. */
+    fun startVbmeta(kind: VbmetaKind) {
+        val c = client ?: return
+        if (console.running != null) return
+        if (imagesInUse() || ui.status != ConnectStatus.CONNECTED) return
+        val image = (if (kind == VbmetaKind.DISABLE) vbmeta.off else vbmeta.stock) ?: return
+        val sha = (if (kind == VbmetaKind.DISABLE) vbmeta.offSha256 else vbmeta.stockSha256) ?: return
+
+        vbmeta = vbmeta.copy(
+            phase = VbmetaPhase.WORKING, kind = kind, stage = "Starting",
+            failure = null, reply = null, partlyWritten = false
+        )
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                Flasher.flashVbmeta(
+                    c, image, sha,
+                    onStage = { stage -> viewModelScope.launch {
+                        if (vbmeta.phase == VbmetaPhase.WORKING) vbmeta = vbmeta.copy(stage = stage)
+                    } },
+                    onBytes = { }
+                )
+            }
+            DebugLog.add(
+                "vbmeta $kind: " + when (result) {
+                    is Flasher.Result.Done -> "done"
+                    is Flasher.Result.Failed -> "failed: ${result.reason}"
+                }
+            )
+            when (result) {
+                is Flasher.Result.Done -> vbmeta = vbmeta.copy(phase = VbmetaPhase.DONE, stage = null)
+                is Flasher.Result.Failed -> {
+                    vbmeta = vbmeta.copy(
+                        phase = VbmetaPhase.FAILED, stage = null, failure = result.reason,
+                        reply = result.reply, partlyWritten = result.mayBePartlyWritten
+                    )
+                    // The link may be out of step after a broken transfer; open it afresh.
+                    scan()
+                }
+            }
+        }
     }
 
     // ---- Temporary root: start once from the patched image ----

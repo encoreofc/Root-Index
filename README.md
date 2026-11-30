@@ -20,15 +20,20 @@ The checked image is patched on the host phone; nothing is written to the target
 
 Only `boot` / `init_boot` can be written. Right before writing, the app re-checks the lock state, the active slot, the partition size and the file's hash. The stock image can be written back from the same screen: keep a saved copy of it. If the app was closed, pick that copy again in the Boot image step.
 
+#### Optional: verified boot (vbmeta)
+
+Some phones only start with a modified boot image once verified boot is switched off in their `vbmeta` partition. Below the flash buttons, choose the `vbmeta.img` from the phone's own firmware. "Turn verification off" writes a copy with the same two flag bits that `fastboot --disable-verity --disable-verification flash vbmeta` sets (flags field at byte 120 of the header); nothing else in the image changes. "Put the stock vbmeta back" writes the file you chose, unchanged. The phone may erase its data on the next start. Only needed if the phone does not start with the patched image.
+
 ### Reboot & verify step
 
 On the started target phone:
 
 1. Turn on Developer options and USB debugging, connect the cable and allow debugging.
-2. Press "Install the root manager app". This installs the Magisk app v31.1 that is bundled with the build (see `NOTICE.md`). Open it on the target phone and finish any setup it asks for. The host phone does not need it.
-3. Press "Check root" and allow the root request for Shell on the target phone.
+2. Press "Install the root manager app". This installs HermesSU itself on the target phone: the patched boot image trusts exactly this package name and signing key, so HermesSU is the root manager there. No separate manager app is used.
+3. Open HermesSU on the target phone, go to Settings, then Superuser, and switch on Shell.
+4. On the host, press "Check root".
 
-Per-app Allow/Deny and the root log are handled by that manager app on the target phone.
+Per-app Allow/Deny is handled in Superuser on the target phone. On a freshly patched phone press "Finish setup" there once and restart.
 
 ### Console
 

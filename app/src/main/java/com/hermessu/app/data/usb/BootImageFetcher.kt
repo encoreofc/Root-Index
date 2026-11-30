@@ -46,12 +46,28 @@ object BootImageFetcher {
             ?.takeIf { it == "a" || it == "b" }
         val suffix = slot?.let { "_$it" } ?: ""
 
-        val initBootSize = parseSize(client.getVar("partition-size:init_boot$suffix"))
+        val initBootSize = parsePartitionSize(client.getVar("partition-size:init_boot$suffix"))
         if (initBootSize != null && initBootSize > 0) {
             return Target("init_boot$suffix", Kind.INIT_BOOT, initBootSize, slot)
         }
-        val bootSize = parseSize(client.getVar("partition-size:boot$suffix"))
+        val bootSize = parsePartitionSize(client.getVar("partition-size:boot$suffix"))
         return Target("boot$suffix", Kind.BOOT, bootSize, slot)
+    }
+
+    /** The vbmeta partition of the slot in use ([partition] carries the slot suffix on A/B phones). */
+    data class VbmetaTarget(val partition: String, val size: Long)
+
+    /** Finds the phone's vbmeta partition, or null when it has none (then verification lives in boot). */
+    fun detectVbmeta(client: FastbootClient): VbmetaTarget? {
+        val slot = client.getVar("current-slot")
+            ?.trim()?.trimStart('_')?.lowercase()
+            ?.takeIf { it == "a" || it == "b" }
+        val suffix = slot?.let { "_$it" } ?: ""
+        for (name in listOf("vbmeta$suffix", "vbmeta").distinct()) {
+            val size = parsePartitionSize(client.getVar("partition-size:$name"))
+            if (size != null && size > 0) return VbmetaTarget(name, size)
+        }
+        return null
     }
 
     /**
@@ -125,7 +141,20 @@ object BootImageFetcher {
     private fun rawText(reply: FastbootClient.Response): String? =
         (reply.info + reply.message).filter { it.isNotBlank() }.joinToString("\n").ifBlank { null }
 
-    /** Fastboot sizes come as `0x2000000` or plain decimal. Returns null for anything else. */
+    /**
+     * The answer to `partition-size:<name>`. The reference fastboot tool reads it as hexadecimal even when a
+     * bootloader leaves off the `0x` (it adds the prefix itself), so `4000000` means 0x4000000 here too.
+     * Spaces around the value are ignored. Returns null for anything else.
+     */
+    internal fun parsePartitionSize(text: String?): Long? {
+        val t = text?.trim()?.lowercase()?.removePrefix("0x")?.takeIf { it.isNotEmpty() } ?: return null
+        return t.toLongOrNull(16)
+    }
+
+    /**
+     * Other fastboot sizes (`max-download-size`, `max-fetch-size`): `0x2000000` is hexadecimal, a bare number
+     * is decimal, which is how the reference tool reads them. Returns null for anything else.
+     */
     internal fun parseSize(text: String?): Long? {
         val t = text?.trim()?.lowercase()?.takeIf { it.isNotEmpty() } ?: return null
         return if (t.startsWith("0x")) t.drop(2).toLongOrNull(16) else t.toLongOrNull()
