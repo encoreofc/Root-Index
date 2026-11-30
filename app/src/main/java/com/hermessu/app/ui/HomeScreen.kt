@@ -4,10 +4,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -141,8 +139,8 @@ private fun StatusHero(state: HomeViewModel.RootState, hold: RootHold?, onRechec
 private fun HoldPill(hold: RootHold?) {
     val (icon, text, tone) = when (hold) {
         RootHold.PERMANENT -> Triple(I.Anchor, "Permanent", C.ok)
-        RootHold.TEMPORARY -> Triple(I.Clock, "Temporary \u00B7 until restart", C.mixed)
-        RootHold.JAILBREAK -> Triple(I.Unlock, "Jailbreak \u00B7 until restart", C.mixed)
+        RootHold.TEMPORARY -> Triple(I.Clock, "Temporary", C.mixed)
+        RootHold.JAILBREAK -> Triple(I.Unlock, "Jailbreak", C.mixed)
         RootHold.UNKNOWN -> Triple(I.Info, "Mode unknown", C.muted)
         null -> Triple(I.Clock, "Detecting\u2026", C.muted)
     }
@@ -198,40 +196,43 @@ private fun DeviceSheet(device: HostDevice?) {
         return
     }
     val facts = remember(device) { factsOf(device) }
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        var half: Fact? = null
-        facts.forEach { fact ->
-            val waiting = half
-            if (fact.wide) {
-                if (waiting != null) Tile(waiting, Modifier)
-                half = null
-                Tile(fact, Modifier)
-            } else if (waiting == null) {
-                half = fact
-            } else {
-                half = null
-                Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Tile(waiting, Modifier.weight(1f).fillMaxHeight())
-                    Tile(fact, Modifier.weight(1f).fillMaxHeight())
-                }
-            }
+    Panel {
+        facts.forEachIndexed { index, fact ->
+            FactRow(fact)
+            if (index != facts.lastIndex) Hairline()
         }
-        val last = half
-        if (last != null) Tile(last, Modifier)
     }
 }
 
-/** One fact: a drawn glyph, a small caption, the value large. Tap copies the value. */
+/**
+ * One fact as a single compact row: an icon, the caption and the value — like an iOS settings row, not a
+ * tile. A short value sits to the right of its caption; a long one (device name, kernel, build) wraps on
+ * its own line below, under the icon. Tap copies the value.
+ */
 @Composable
-private fun Tile(fact: Fact, modifier: Modifier) {
+private fun FactRow(fact: Fact) {
     val clipboard = LocalClipboardManager.current
-    Panel(modifier = modifier, onClick = { clipboard.setText(AnnotatedString(fact.value)) }) {
-        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Ico(fact.icon, C.muted, 22.dp)
-            Spacer(Modifier.height(8.dp))
-            Text(fact.label.uppercase(), style = T.section)
-            Text(fact.value, style = T.h2.copy(fontSize = 19.sp, lineHeight = 26.sp))
-            if (fact.sub != null) Text(fact.sub, style = T.small)
+    val row = Modifier
+        .fillMaxWidth()
+        .softClick(onClickLabel = "Copy", role = Role.Button) { clipboard.setText(AnnotatedString(fact.value)) }
+        .padding(horizontal = 16.dp, vertical = 12.dp)
+
+    if (fact.wide) {
+        Column(row, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Ico(fact.icon, C.muted, 20.dp)
+                Spacer(Modifier.width(10.dp))
+                Text(fact.label.uppercase(), style = T.section)
+            }
+            Text(fact.value, style = T.body, modifier = Modifier.padding(start = 30.dp))
+            if (fact.sub != null) Text(fact.sub, style = T.small, modifier = Modifier.padding(start = 30.dp))
+        }
+    } else {
+        Row(row, verticalAlignment = Alignment.CenterVertically) {
+            Ico(fact.icon, C.muted, 20.dp)
+            Spacer(Modifier.width(10.dp))
+            Text(fact.label, style = T.body, modifier = Modifier.weight(1f))
+            Text(fact.value, style = T.body.copy(color = C.muted), textAlign = TextAlign.End)
         }
     }
 }
