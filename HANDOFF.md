@@ -119,3 +119,11 @@ Owner-এর চূড়ান্ত সিদ্ধান্ত: অ্যা�
 - ছোট করা: Home-এর কার্ড (Temporary/Permanent এক লাইনের কম), সব সতর্কতা ও dialog এক লাইনে। ধ্বংসাত্মক ধাপের নিশ্চিতকরণ (unlock-এ ডাটা মোছা, flash-এ partition overwrite, Local root-এর backup শর্ত) রাখা হয়েছে, শুধু ছোট।
 - `SettingsRow` ও `ToggleRow`-এর subtitle এখন ঐচ্ছিক।
 - পরের ধাপ: SVG দিয়ে আঁকা অ্যানিমেশন, আর ডিজাইনের বাকি অংশ।
+
+## Step 10 — নতুন Home: আঁকা root অবস্থা, spec sheet, root কতক্ষণ থাকবে (৩০ নভেম্বর ২০২৬)
+**compile হয়নি (sandbox-এ kotlinc নেই), আসল ফোনে চলেনি। প্রথমে CI চালাতে হবে।** root-এর মূল logic ছোঁয়া হয়নি।
+- `ui/HomeArt.kt` (নতুন): `RootHero`, SVG path data দিয়ে আঁকা ফোন + রিং। যাচাই চলার সময় একটা চাপ ঘোরে; উত্তর এলে রিং বন্ধ হয় আর চিহ্ন (tick / bar+dot / cross) নিজে নিজে আঁকা হয়।
+- `ui/HomeScreen.kt` (নতুন করে লেখা): বড় অবস্থা + `HoldPill`, তারপর ফাঁকা spec sheet (প্রতিটা তথ্য একটা tile, আইকন + ছোট ক্যাপশন + বড় মান, চাপলে কপি), শেষে Temporary/Permanent।
+- `data/device/BootState.kt` (নতুন): `RootHold { PERMANENT, TEMPORARY, JAILBREAK, UNKNOWN }`। রুল: root আছে আর এই ফোনের বর্তমান slot-এর boot/init_boot ইমেজে root নেই (`magiskboot cpio test` = 0 আর `kernelsu.ko` নেই) → Temporary; KernelSU হলে Jailbreak। ইমেজে root আছে → Permanent। APatch সবসময় Permanent। পড়া বা unpack না গেলে UNKNOWN, অনুমান নয়।
+- `HomeViewModel.kt`: `hold` যোগ হয়েছে; root পাওয়ার পর পটভূমিতে বের হয়।
+- **অযাচাইকৃত:** (১) `magiskboot cpio ... test` এর exit code (0 stock, 1 Magisk) আর `exists kernelsu.ko` স্মৃতি থেকে লেখা, v31.1 সোর্সে মেলানো হয়নি। (২) KernelSU-র নিজের runtime mode (GKI/lkm/late-load) ফোনের ভেতর থেকে পড়ার কোনো যাচাই-করা কমান্ড পাইনি, তাই partition দেখে সিদ্ধান্ত। (৩) kernel বদলে KernelSU বসানো (GKI mode) ফোন ভুল করে Jailbreak দেখাবে। (৪) Home খুললে root থাকলে boot partition একবার কপি হয়, ভারী ফোনে কয়েক সেকেন্ড লাগতে পারে।
