@@ -3,13 +3,14 @@
 #
 # The old script downloaded topjohnwu's official, prebuilt Magisk release and used it
 # unmodified. This script instead BUILDS Magisk from its own source with two values
-# changed, so that after a device is patched and rebooted, THIS app (Root Index) is the
+# changed, so that after a device is patched and rebooted, THIS app (HermesSU) is the
 # one magiskd trusts as the manager -- not a separate "Magisk" app:
 #
-#   - native/src/include/consts.rs: APP_PACKAGE_NAME -> com.rootindex.app
-#   - the signing certificate magiskd checks (TRUSTED_CERT) -> Root Index's own
-#     debug.keystore certificate (build.py bakes this in automatically from the
-#     keyStore/keyAlias/keyPass given in config.prop below)
+#   - native/src/include/consts.rs: APP_PACKAGE_NAME -> com.hermessu.app
+#   - the signing certificate magiskd checks (TRUSTED_CERT) -> the certificate of the key chosen
+#     by scripts/signing-env.sh (build.py bakes it in automatically from the
+#     keyStore/keyAlias/keyPass given in config.prop below). A real build uses the PRIVATE release
+#     key (HERMESSU_MODE=release); without it this is a DEV build signed with the public debug key.
 #
 # HOW THE TWO HALVES FIT TOGETHER:
 # This script produces the native half (magiskinit/magisk/magiskboot/init-ld) with the
@@ -17,7 +18,7 @@
 # data/su/SuPolicies.kt). Since Magisk v31.1 there is no "allow this app?" pop-up: the
 # daemon only answers apps that were allowed ahead of time, and it always answers its
 # manager (the app with the baked-in package name and signing certificate). So on a
-# patched phone Root Index gets root by itself, and uses it to switch other apps on.
+# patched phone HermesSU gets root by itself, and uses it to switch other apps on.
 # Neither half has been tested on a real phone yet. Do not flash this to a phone you
 # care about until that has been done on a spare one.
 #
@@ -27,10 +28,10 @@
 set -euo pipefail
 
 MAGISK_REF="v31.1" # pin a tag so a future Magisk change can't silently alter this build
-PACKAGE_NAME="com.rootindex.app" # must match app/build.gradle.kts applicationId
-# The daemon reports this name. data/su/MagiskSetup.kt looks for the "-rootindex" ending before it
+PACKAGE_NAME="com.hermessu.app" # must match app/build.gradle.kts applicationId
+# The daemon reports this name. data/su/MagiskSetup.kt looks for the "-hermessu" ending before it
 # touches /data/adb/magisk, so it never overwrites another root solution's files.
-VERSION_NAME="31.1-rootindex"
+VERSION_NAME="31.1-hermessu"
 VERSION_CODE=31100 # must match magisk.versionCode in Magisk's own app/gradle.properties
 
 # The same busybox build Magisk's own app bundles (app/build-logic/.../Setup.kt in MAGISK_REF).
@@ -40,7 +41,9 @@ BUSYBOX_SHA256="b4d0551feabaf314e53c79316c980e8f66432e9fb91a69dbbf10a93564b40951
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 ASSETS="$ROOT/app/src/main/assets/patch"
 JNI="$ROOT/app/src/main/jniLibs/arm64-v8a"
-KEYSTORE="$ROOT/app/debug.keystore"
+# Picks the signing key (release or dev) and prints a warning for a dev build.
+# shellcheck source=signing-env.sh
+source "$ROOT/scripts/signing-env.sh"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
@@ -60,16 +63,19 @@ grep -q 'com\.topjohnwu\.magisk' "$CONSTS"
 sed -i "s/com\\.topjohnwu\\.magisk/$PACKAGE_NAME/" "$CONSTS"
 grep -q "$PACKAGE_NAME" "$CONSTS"
 
-echo "== Writing config.prop (signs with Root Index's own debug.keystore) =="
+echo "== Writing config.prop (signing mode: $SIGNING_MODE) =="
 grep -qx "magisk.versionCode=$VERSION_CODE" app/gradle.properties
+# config.prop holds the key password. It lives only in the temporary clone, which the trap deletes.
+umask 077
 cat > config.prop <<EOF
 version=$VERSION_NAME
 abiList=arm64-v8a
 keyStore=$KEYSTORE
-keyStorePass=android
-keyAlias=androiddebugkey
-keyPass=android
+keyStorePass=$KS_PASS
+keyAlias=$KEY_ALIAS
+keyPass=$KEY_PASS
 EOF
+umask 022
 
 # build.py puts Magisk's own NDK under $ANDROID_HOME/ndk/magisk. The runner's SDK folder is
 # not always writable, so fall back to a fresh folder of our own when it is not.
@@ -145,5 +151,6 @@ test -s "$ASSETS/busybox"
 
 echo "== Done. Built from our own source, not the official release. =="
 echo "Package baked into these binaries as the trusted manager: $PACKAGE_NAME"
-echo "No separate manager app was produced. Root Index itself is the manager; it picks"
+echo "Signing mode of these binaries: $SIGNING_MODE"
+echo "No separate manager app was produced. HermesSU itself is the manager; it picks"
 echo "which apps may use root in Settings > Superuser (see NOTICE.md)."

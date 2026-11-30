@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Makes sure the root daemon will accept the Root Index APK as its manager.
+"""Makes sure the root daemon will accept the HermesSU APK as its manager.
 
 Magisk v31.1 (native/src/core/package.rs) accepts a manager APK only when BOTH are true:
   1. the APK's zip comment has a line `versionCode=N`, with N at least the daemon's own version code;
@@ -9,7 +9,12 @@ If either fails, a release-build daemon UNINSTALLS the app. A normal Gradle buil
   apk_trust.py export <flags.rs> <dir>   save what the freshly built daemon expects
   apk_trust.py stamp  <apk> <dir>        write the zip comment (the APK must be signed again after this)
   apk_trust.py check  <apk> <dir>        repeat the daemon's two tests on the finished APK
+  apk_trust.py forbid-public <apk> <dir> fail if the APK or the daemon trusts the PUBLIC debug key
+
+A manager certificate that comes from a public key lets anyone build an app the daemon trusts as its
+manager (blanket root). Real builds must therefore be signed with a private release key.
 """
+import hashlib
 import re
 import struct
 import sys
@@ -19,6 +24,12 @@ EOCD_MAGIC = b"PK\x05\x06"
 EOCD_SIZE = 22
 SIG_BLOCK_MAGIC = b"APK Sig Block 42"
 V2_ID = 0x7109871A
+
+# SHA-256 of the certificate in app/debug.keystore (password "android"), which is committed to the repository.
+# Anyone can sign with it, so a release must never trust it.
+PUBLIC_CERT_SHA256 = {
+    "0dc9c95f7aa3c8d9902b78ade5fad3841adc520dd0b4d94278a8ef5431800ead",
+}
 
 
 class Problem(Exception):
@@ -106,8 +117,20 @@ def check(apk: Path, info: Path) -> None:
     print(f"OK: the daemon will accept {apk.name} (versionCode={have}, certificate matches)")
 
 
+def forbid_public(apk: Path, info: Path) -> None:
+    """Release guard: neither the finished APK nor the daemon may trust a publicly known certificate."""
+    for label, cert in (
+        ("the APK is signed with", v2_certificate(apk.read_bytes())),
+        ("the daemon trusts", (info / "trusted-cert.der").read_bytes()),
+    ):
+        digest = hashlib.sha256(cert).hexdigest()
+        if digest in PUBLIC_CERT_SHA256:
+            raise Problem(f"{label} the PUBLIC debug certificate ({digest[:16]}...); a release needs a private key")
+    print(f"OK: {apk.name} and the daemon use a private certificate")
+
+
 def main(argv: list) -> int:
-    actions = {"export": export, "stamp": stamp, "check": check}
+    actions = {"export": export, "stamp": stamp, "check": check, "forbid-public": forbid_public}
     if len(argv) != 3 or argv[0] not in actions:
         print(__doc__, file=sys.stderr)
         return 2

@@ -10,3 +10,12 @@ captures/
 # Fetched at build time
 app/src/main/jniLibs/
 app/src/main/assets/patch/
+
+# Private signing keys and their GitHub-secret exports: never commit these
+*.p12
+*.pfx
+*.jks
+*.keystore.b64
+github-secrets.txt
+hermessu-release-key/
+!app/debug.keystore

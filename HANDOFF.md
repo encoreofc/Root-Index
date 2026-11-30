@@ -1,12 +1,12 @@
-# Root Index — custom-manager প্রজেক্টের হ্যান্ডঅফ নোট (Step 1 + Step 2)
+# HermesSU — custom-manager প্রজেক্টের হ্যান্ডঅফ নোট (Step 1 + Step 2)
 
 নতুন Claude চ্যাটে কাজ চালানোর জন্য। এই ফাইল + পুরো প্রজেক্ট zip একসাথে দিলে context পাওয়া যাবে। Owner বাংলায় কথা বলে, টেকনিক্যালি intermediate — সহজ বাংলায়, ছোট ধাপে, বড় assumption ছাড়া। Owner Termux দিয়ে নিজে push করে (repo private, session-এ push access নেই)।
 
 ## প্রজেক্ট কী
-Android app `com.rootindex.app` (GPL-3.0)। কাজ: ফোন root করা — cable দিয়ে অন্য ফোন থেকে (unlock + boot image patch + flash), অথবা same ফোনে "Local Root" (আগে থেকে temp root/KernelSU/Magisk থাকলে)।
+Android app `com.hermessu.app` (GPL-3.0)। কাজ: ফোন root করা — cable দিয়ে অন্য ফোন থেকে (unlock + boot image patch + flash), অথবা same ফোনে "Local Root" (আগে থেকে temp root/KernelSU/Magisk থাকলে)।
 
 ## Owner-এর আসল চাওয়া
-আলাদা Magisk Manager app নয়। **RootIndex নিজেই root manager** হবে। Owner বড় কিছু বানাতে চায়, সময় দিতে রাজি।
+আলাদা Magisk Manager app নয়। **HermesSU নিজেই root manager** হবে। Owner বড় কিছু বানাতে চায়, সময় দিতে রাজি।
 
 ## যা verified (Magisk সোর্স/release notes পড়ে)
 - daemon কাকে manager ধরবে তা native binary-তে compile-time-এ বেক করা: `APP_PACKAGE_NAME` (consts.rs) আর signing certificate (`TRUSTED_CERT`, build.py `config.prop`-এর keystore থেকে)। Magisk README: release build-এ certificate মিলে না এমন manager-কে daemon reject করে ও uninstall করে দেয়; নিজের key দিয়ে sign করতে `config.prop` ব্যবহার করতে বলা আছে।
@@ -17,7 +17,7 @@ Android app `com.rootindex.app` (GPL-3.0)। কাজ: ফোন root করা
 - `build.py`-তে `ndk` আর `native <targets>` subcommand master-এ আছে (v31.1 tag-এ হুবহু যাচাই করা হয়নি)।
 
 ## করা হয়েছে
-**Step 1:** `scripts/build-custom-magisk.sh` (Magisk v31.1 সোর্স ক্লোন → `APP_PACKAGE_NAME`=`com.rootindex.app` → owner-এর `app/debug.keystore` দিয়ে build → `jniLibs/` ও `assets/patch/`-এ কপি), `.github/workflows/build.yml`, `NOTICE.md`। **CI ফলাফল এখনো অজানা।**
+**Step 1:** `scripts/build-custom-magisk.sh` (Magisk v31.1 সোর্স ক্লোন → `APP_PACKAGE_NAME`=`com.hermessu.app` → owner-এর `app/debug.keystore` দিয়ে build → `jniLibs/` ও `assets/patch/`-এ কপি), `.github/workflows/build.yml`, `NOTICE.md`। **CI ফলাফল এখনো অজানা।**
 
 **Step 2 (এই zip):** v31.1-এ prompt নেই বলে নকশা সহজ হয়েছে।
 - `data/su/SuPolicies.kt` — `su -c "magisk --sqlite ..."` দিয়ে policy list/set/remove। SQL শুধু integer দিয়ে বানানো।
@@ -29,7 +29,7 @@ Android app `com.rootindex.app` (GPL-3.0)। কাজ: ফোন root করা
 ## Step 2.1 — v31.1 সোর্স পড়ে পাওয়া দুটো bug ও ফিক্স (২৯ নভেম্বর ২০২৬)
 এই অংশ নিচের পুরোনো "test হয়নি" তালিকার item 3-5-এর চেয়ে নতুন।
 
-**Bug 1 (গুরুতর, ফিক্সড):** `package.rs` manager APK-র zip comment-এ `versionCode>=31100` চায়। সাধারণ Gradle APK-তে সেটা নেই, তাই release daemon RootIndex-কে **uninstall** করে দিত।
+**Bug 1 (গুরুতর, ফিক্সড):** `package.rs` manager APK-র zip comment-এ `versionCode>=31100` চায়। সাধারণ Gradle APK-তে সেটা নেই, তাই release daemon HermesSU-কে **uninstall** করে দিত।
 ফিক্স: `scripts/apk_trust.py` (build script daemon-এর cert ও version `build/magisk-trust/`-এ রাখে; workflow APK-তে comment বসিয়ে `apksigner` দিয়ে আবার sign করে, তারপর যাচাই করে)। শুধু CI-র APK চলবে; হাতে `gradle assembleDebug` করা APK ফোনে ব্যবহার করা যাবে না।
 
 **Bug 2 (ফিক্সড):** নতুন patch করা ফোনে `su` থাকে শুধু `/debug_ramdisk` (বা `/sbin`)-এ, যা PATH-এ নেই। ফিক্স: `data/su/RootShell.kt`, `LocalRoot.kt`, `SuPolicies.kt`, `RootCheck.kt`।
@@ -39,8 +39,8 @@ Android app `com.rootindex.app` (GPL-3.0)। কাজ: ফোন root করা
 ## Step 3 — "Finish setup" (২৯ নভেম্বর ২০২৬)
 এই অংশ নিচের পুরোনো তালিকার চেয়ে নতুন। Owner জানিয়েছে Step 2.1 পর্যন্ত CI build সফল; **Step 3 এখনো CI-তে চলেনি**।
 - কারণ: `bootstages.rs`-এ `/data/adb/magisk/busybox` না থাকলে post-fs-data থেমে যায়, ফলে অন্য app `su` পায় না, module-ও চলে না।
-- build script: version name `31.1-rootindex`, `magiskpolicy` build, `util_functions.sh`-এ version বসানো, official busybox 1.36.1.1 (checksum সহ) নামানো।
-- `data/su/MagiskSetup.kt`: শুধু `-rootindex` daemon হলে `su` দিয়ে ফাইলগুলো `/data/adb/magisk`-এ বসায়।
+- build script: version name `31.1-hermessu`, `magiskpolicy` build, `util_functions.sh`-এ version বসানো, official busybox 1.36.1.1 (checksum সহ) নামানো।
+- `data/su/MagiskSetup.kt`: শুধু `-hermessu` daemon হলে `su` দিয়ে ফাইলগুলো `/data/adb/magisk`-এ বসায়।
 - Superuser স্ক্রিন: Finish setup → Restart।
 - যাচাই: setup script নকল `/data/adb`-এ (sh ও busybox ash) পাস; নতুন স্ক্রিন শুধু stand-in library দিয়ে type check, আসল Compose দিয়ে নয়। আলাদা review হয়নি।
 - জানা সীমা: cable দিয়ে patch করলে preinit device বসে কিনা দেখা হয়নি (module-এর `sepolicy.rule` কাজ না করতে পারে); 32-bit `magisk32` build হয় না; uninstall/restore বাটন নেই।
@@ -50,18 +50,18 @@ Android app `com.rootindex.app` (GPL-3.0)। কাজ: ফোন root করা
 শুধু UI বদলেছে, root-এর logic (data/ ও ViewModel) ছোঁয়া হয়নি।
 - **রং:** পুরো সাদা (#FFFFFF), accent এখন শুধু কালো ink। রঙিন কিছু থাকলে সেটা শুধু ok/bad/mixed সংকেত (ছোট dot, আইকন বা পাতলা বর্ডার)। লাভেন্ডার ও সবুজ gradient ফোন ছবি (`DeviceArt`) বাদ।
 - **Glass কার্ড:** `Panel` = হালকা top-to-bottom gradient + ১dp hairline বর্ডার + খুব হালকা shadow। আসল backdrop blur নেই (সাদা পেজের পেছনে blur করার কিছু নেই)।
-- **Haptic:** `ui/Haptics.kt`। `view.performHapticFeedback` ব্যবহার করে, কোনো permission লাগে না। Tab/back/row = tick, মূল বাটন = click, switch = toggle (Android 14+-এ আলাদা on/off)। Settings → Feel → Haptic feedback দিয়ে বন্ধ করা যায় (SharedPreferences `rootindex_ui`)। ফোনের সিস্টেম "Touch vibration" বন্ধ থাকলে অ্যাপেও কাঁপবে না।
+- **Haptic:** `ui/Haptics.kt`। `view.performHapticFeedback` ব্যবহার করে, কোনো permission লাগে না। Tab/back/row = tick, মূল বাটন = click, switch = toggle (Android 14+-এ আলাদা on/off)। Settings → Feel → Haptic feedback দিয়ে বন্ধ করা যায় (SharedPreferences `hermessu_ui`)। ফোনের সিস্টেম "Touch vibration" বন্ধ থাকলে অ্যাপেও কাঁপবে না।
 - **Tab:** Home / Superuser / Settings (আগে Superuser Settings-এর ভেতরে ছিল)। আইকন SVG path, selected হলে মোটা stroke + গাঢ় লেবেল।
 - **Native Compose:** বাটন Material 3 `Button`, সুইচ `Switch`, সার্চ `BasicTextField`। সব একই `softClick`/press animation ও haptic ব্যবহার করে।
 - **Accessibility/global:** টাচ টার্গেট ≥ ৪৮dp, টেক্সট কনট্রাস্ট AA, রং ছাড়াও লেখা/আকৃতিতে অবস্থা বোঝা যায়, back/chevron আইকন RTL-এ উল্টে যায়।
 - **যাচাই:** এই sandbox-এ kotlinc ছিল না, তাই **compile হয়নি**; শুধু brace/paren মেলানো আর হাতে পড়া হয়েছে। প্রথমে CI চালিয়ে compile error থাকলে ঠিক করতে হবে। আসল ফোনে haptic ও চেহারা দেখা হয়নি।
 
-## Step 5 — riod: অ্যাপের নিজের root daemon (২৯ নভেম্বর ২০২৬)
-Owner-এর সিদ্ধান্ত: অ্যাপ নিজের root কমান্ডের জন্য Magisk-এর `su` না ডেকে বুটে একবার চালু হওয়া ছোট C daemon `riod` ব্যবহার করবে। শুধু আগে থেকে root করা (unlocked+flashed) ফোনে কাজ করবে। Magisk-এর boot-patch/SELinux আর অন্য অ্যাপের root আগের মতোই।
-- **ধাপ ১ (সোর্স, sandbox-এ ৪৭টা টেস্ট পাস, ASAN/UBSAN সহ):** `app/src/main/cpp/riod.c`। abstract socket `rootindex.riod.v1`, প্রোটোকল ফাইলের মাথার কমেন্টে (REQ_PING/REQ_RUN, status byte 0x00 denied / 0x01 ok / 0x02 protocol / 0x03 fail, শেষে `0xFF + exit code` ফ্রেম)। caller চেনা হয় SO_PEERCRED দিয়ে। admin থাকে `/data/adb/riod/admin` ফাইলে (`uid package`), আর `/data/system/packages.list`-এ package+uid মিললে তবেই বৈধ। `riod set-admin <uid> <pkg>`, `riod clear-admin`, `riod serve [-f]`।
-- **ধাপ ২ (build):** `app/build.gradle.kts`-এ `BuildRiodTask` NDK `27.2.12479018`-এর clang দিয়ে arm64 `libriod.so` (আসলে PIE executable) বানায়; workflow-তে `sdkmanager` দিয়ে ওই NDK আগে নামানো হয় আর APK-তে ELF যাচাই হয়। **CI-তে এখনো চলেনি।**
-- **বাকি ধাপ:** (৩) `RiodSetup.kt`: APK-র `libriod.so` `/data/adb/riod/riod`-এ কপি, `service.d` স্ক্রিপ্ট বসানো, `set-admin` চালানো (Magisk su দিয়ে, একবার); (৪) Kotlin client (abstract socket-এ কথা বলা); (৫) অ্যাপের নিজের root কল `su -c` থেকে riod-এ সরানো।
-- **অযাচাইকৃত:** আসল ফোনে চালানো, bionic/NDK compile, SELinux এই socket-এ connect করতে দেয় কিনা, ফোনের `packages.list` ফরম্যাট। জানা সীমা: RootIndex uninstall করে একই package name দিয়ে অন্য key-র অ্যাপ একই uid পেলে সে root পাবে (পরে signature মিলিয়ে বন্ধ করা যাবে)।
+## Step 5 — hsud: অ্যাপের নিজের root daemon (২৯ নভেম্বর ২০২৬)
+Owner-এর সিদ্ধান্ত: অ্যাপ নিজের root কমান্ডের জন্য Magisk-এর `su` না ডেকে বুটে একবার চালু হওয়া ছোট C daemon `hsud` ব্যবহার করবে। শুধু আগে থেকে root করা (unlocked+flashed) ফোনে কাজ করবে। Magisk-এর boot-patch/SELinux আর অন্য অ্যাপের root আগের মতোই।
+- **ধাপ ১ (সোর্স, sandbox-এ ৪৭টা টেস্ট পাস, ASAN/UBSAN সহ):** `app/src/main/cpp/hsud.c`। abstract socket `hermessu.hsud.v1`, প্রোটোকল ফাইলের মাথার কমেন্টে (REQ_PING/REQ_RUN, status byte 0x00 denied / 0x01 ok / 0x02 protocol / 0x03 fail, শেষে `0xFF + exit code` ফ্রেম)। caller চেনা হয় SO_PEERCRED দিয়ে। admin থাকে `/data/adb/hsud/admin` ফাইলে (`uid package`), আর `/data/system/packages.list`-এ package+uid মিললে তবেই বৈধ। `hsud set-admin <uid> <pkg>`, `hsud clear-admin`, `hsud serve [-f]`।
+- **ধাপ ২ (build):** `app/build.gradle.kts`-এ `BuildHsudTask` NDK `27.2.12479018`-এর clang দিয়ে arm64 `libhsud.so` (আসলে PIE executable) বানায়; workflow-তে `sdkmanager` দিয়ে ওই NDK আগে নামানো হয় আর APK-তে ELF যাচাই হয়। **CI-তে এখনো চলেনি।**
+- **বাকি ধাপ:** (৩) `HsudSetup.kt`: APK-র `libhsud.so` `/data/adb/hsud/hsud`-এ কপি, `service.d` স্ক্রিপ্ট বসানো, `set-admin` চালানো (Magisk su দিয়ে, একবার); (৪) Kotlin client (abstract socket-এ কথা বলা); (৫) অ্যাপের নিজের root কল `su -c` থেকে hsud-এ সরানো।
+- **অযাচাইকৃত:** আসল ফোনে চালানো, bionic/NDK compile, SELinux এই socket-এ connect করতে দেয় কিনা, ফোনের `packages.list` ফরম্যাট। জানা সীমা: HermesSU uninstall করে একই package name দিয়ে অন্য key-র অ্যাপ একই uid পেলে সে root পাবে (পরে signature মিলিয়ে বন্ধ করা যাবে)।
 
 ## Step 6 — iOS-স্টাইল নতুন UI, Home, Temp/Permanent, Terminal (৩০ নভেম্বর ২০২৬)
 root-এর মূল logic (data/su, data/patch, Flasher, daemon) ছোঁয়া হয়নি। **এই sandbox-এ kotlinc/gradle ছিল না: কিছুই compile হয়নি। প্রথমে CI চালাতে হবে।**
@@ -73,6 +73,14 @@ root-এর মূল logic (data/su, data/patch, Flasher, daemon) ছোঁয�
 - **MainActivity:** edge-to-edge, 4 ট্যাব (Home/Superuser/Terminal/Settings), কীবোর্ড খোলা থাকলে Terminal-এ tab bar লুকায়।
 - **জানা ঝুঁকি / পরের কাজ:** (১) compile error থাকতে পারে, বিশেষ করে `KeyboardOptions(autoCorrectEnabled=…)` ও `ModalBottomSheet`। (২) Unlock/BootImage/Patch/Flash/Verify স্ক্রিনে বাটন এখনো স্ক্রল-এর ভেতরে, নিচে আটকানো নয়। (৩) UI শুধু ইংরেজি; strings.xml-এ সরানো বাকি। (৪) Home খুললে একবার `su` ডাকে; অন্য manager prompt দিতে পারে।
 
+## Step 7 — signing key আলাদা করা: release বনাম dev (৩০ নভেম্বর ২০২৬)
+কারণ: daemon-এর `TRUSTED_CERT` আসত repo-তে commit করা `app/debug.keystore` থেকে (পাসওয়ার্ড `android`)। key সবার জানা হলে যে কেউ একই package name + key দিয়ে অ্যাপ বানিয়ে patched ফোনে manager (blanket root) হয়ে যেতে পারে। GPL-এ বিতরণ করলে সোর্স দিতেই হয়, তাই এটা প্রথম আসল ইউজারের আগেই ঠিক করতে হতো।
+- **নতুন:** `scripts/make-release-key.sh` (একবার চালাবে, key repo-র বাইরে `~/hermessu-release-key/`-এ; GitHub-এ বসানোর তিনটা secret `github-secrets.txt`-এ), `scripts/signing-env.sh` (release/dev বাছাই; release-এ public debug key নিলে থেমে যায়), `scripts/test_apk_trust.py` (৮টা টেস্ট, sandbox-এ পাস), `SECURITY.md`।
+- **বদলেছে:** `build.gradle.kts` (release signing env থেকে; key না থাকলে release **unsigned** থাকে, debug key-তে নামে না; debug build-এ `-dev` suffix আর `BuildConfig.DEV_KEY`), `build-custom-magisk.sh` (config.prop-এর key `signing-env.sh` থেকে), `apk_trust.py` (নতুন `forbid-public` যা APK ও daemon দুটোর cert যাচাই করে), `build.yml` (secret থাকলে `HermesSU-release`, না থাকলে `HermesSU-DEV-INSECURE`; APK-র SHA-256 ও cert fingerprint artifact-এ; key ফাইল শেষে মোছা), `HomeScreen.kt` (dev build-এ লাল সতর্কতা), `.gitignore` (`*.p12`, `*.jks` ইত্যাদি)।
+- **Owner-এর করণীয়:** `pkg install openjdk-17` → `bash scripts/make-release-key.sh` → তিনটা secret GitHub-এ বসানো → key ও secrets ফাইলের অফলাইন কপি → push → CI-তে artifact-এর নাম `HermesSU-release` দেখা।
+- **মনে রাখার কথা:** key বদলালে আগে patch করা ফোন নতুন APK মানবে না, আবার patch লাগবে। dev আর release-এর patch পরস্পর মানে না।
+- **যাচাই:** shell script আর Python টেস্ট sandbox-এ চলেছে, `make-release-key.sh` দিয়ে আসল PKCS12 key বানিয়ে base64 round-trip ও `signing-env.sh` পরীক্ষা হয়েছে। **Gradle/Kotlin/CI-তে চলেনি** (gradle, kotlinc ছিল না)। সম্ভাব্য সমস্যা: `storeType = "pkcs12"`, `getByName("release")` ব্লক, `HomeScreen.kt`-এ `BuildConfig` import, আর `apksigner --ks-pass env:`। CI-তে লাল হলে `Show the actual error` ধাপের আউটপুট দেখো।
+
 ## পরীক্ষার অবস্থা
 - `apk_trust.py`: apksig সোর্স দিয়ে sign করা test APK এবং `package.rs`-এর `read_certificate` (হুবহু কপি) দিয়ে পাস।
 - `RootShell`, `SuPolicies`, `LocalRoot`, `RootCheck`: kotlinc 2.0.21 + নকল `su` দিয়ে পাস।
@@ -82,8 +90,8 @@ root-এর মূল logic (data/su, data/patch, Flasher, daemon) ছোঁয�
 ## ❗ এখনো test হয়নি (এই sandbox-এ kotlinc/ইন্টারনেট ছিল না)
 1. Step 1 + Step 2 কোনোটাই compile/CI-তে চলেনি। প্রথমে CI চালিয়ে error থাকলে ঠিক করতে হবে।
 2. কোনো আসল ফোনে চলেনি। প্রথম test: সাথে রাখা spare ফোনে (Tecno/Infinix/Pixel), যেটা হারালে ক্ষতি নেই।
-3. unverified অনুমান: manager হিসেবে RootIndex-এর `su -c` সত্যিই prompt ছাড়া চলবে; `magisk` কমান্ড su shell-এর PATH-এ থাকবে; `magisk --sqlite` exit code ০ দেবে।
-4. v31.1-এ daemon এখনো provider/`am start` দিয়ে manager-কে log/notify পাঠায় কিনা অজানা। RootIndex-এ এখন কোনো exported provider/activity নেই। ফোনে su চালালে logcat-এ `am start` retry দেখলে এটা ঠিক করতে হবে (provider: `content://com.rootindex.app.provider`)।
+3. unverified অনুমান: manager হিসেবে HermesSU-এর `su -c` সত্যিই prompt ছাড়া চলবে; `magisk` কমান্ড su shell-এর PATH-এ থাকবে; `magisk --sqlite` exit code ০ দেবে।
+4. v31.1-এ daemon এখনো provider/`am start` দিয়ে manager-কে log/notify পাঠায় কিনা অজানা। HermesSU-এ এখন কোনো exported provider/activity নেই। ফোনে su চালালে logcat-এ `am start` retry দেখলে এটা ঠিক করতে হবে (provider: `content://com.hermessu.app.provider`)।
 5. Magisk master-এ অক্টোবর ২০২৬-এ "full check apk sig block" commit আছে (v31.1-এর পরে)। v31.1 tag-এ আমাদের APK-র signature check পাস করবে কিনা (v1/v2/v3) আসল ফোনে দেখতে হবে।
 
 ## ⚠️ সতর্কতা
@@ -91,6 +99,16 @@ root-এর মূল logic (data/su, data/patch, Flasher, daemon) ছোঁয�
 - পরীক্ষা ছাড়া কোনো দরকারি ফোনে flash নয়।
 
 ## পরের চ্যাটে যা করবে
+0. Step 7 (release key): secret বসানো হয়েছে কিনা আর CI-তে `HermesSU-release` এসেছে কিনা জিজ্ঞেস করা; না এলে `Show the actual error` ধাপ দেখা।
 1. Step 3-এর CI ফলাফল জিজ্ঞেস করা, error থাকলে ঠিক করা।
-2. সবুজ হলে spare ফোনে test (Oppo নয়): cable flow (আগে stock boot backup) → reboot → target-এ RootIndex → Settings → Superuser → Finish setup → Restart → Shell on → Verify → অন্য root app দিয়ে পরীক্ষা।
+2. সবুজ হলে spare ফোনে test (Oppo নয়): cable flow (আগে stock boot backup) → reboot → target-এ HermesSU → Settings → Superuser → Finish setup → Restart → Shell on → Verify → অন্য root app দিয়ে পরীক্ষা।
 3. সমস্যা হলে `logcat` ও `/cache/magisk.log` দেখা।
+
+## Step 8 — নাম বদল: Root Index → HermesSU (৩০ নভেম্বর ২০২৬)
+Owner-এর চূড়ান্ত সিদ্ধান্ত: অ্যাপের নাম **HermesSU**। `scripts/rename-to-hermessu.sh` দিয়ে পুরোটা যান্ত্রিকভাবে বদলানো হয়েছে।
+- package: `com.rootindex.app` → `com.hermessu.app` (ফোল্ডার `java/com/hermessu`)। daemon-এর `APP_PACKAGE_NAME` ও version name `31.1-hermessu` এখন এটাই।
+- দেখা নাম: Root Index / RootIndex → HermesSU। env: `ROOTINDEX_*` → `HERMESSU_*`। CI artifact: `HermesSU-release`, `HermesSU-DEV-INSECURE`।
+- নিজস্ব root daemon: `riod` → `hsud` (`cpp/hsud.c`, `libhsud.so`, `/data/adb/hsud`, abstract socket `hermessu.hsud.v1`)। পুরোনো পাতার "riod" মানে এখনকার `hsud`।
+- **পুরোনো নামে patch করা সব ফোন আবার patch করতে হবে** (daemon এখন নতুন package ছাড়া manager মানে না)। পুরোনো নামের অ্যাপ আর HermesSU আলাদা অ্যাপ, একটার ওপর আরেকটা আপডেট হয় না।
+- GitHub repo/zip-এর নাম (`Root-Index-main`) ইচ্ছা করে ছোঁয়া হয়নি।
+- যাচাই: compile/CI-তে চলেনি। প্রথমে CI চালিয়ে দেখো।

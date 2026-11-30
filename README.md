@@ -1,4 +1,4 @@
-# Root Index
+# HermesSU
 
 Unlock the bootloader and root a phone from a second Android phone and a USB cable. No PC, no Termux.
 
@@ -36,14 +36,21 @@ Read and restart commands for both fastboot mode and a started phone, as buttons
 
 ## Build
 
-The patch files are not committed. Fetch them before a local build with `bash scripts/fetch-patch-files.sh`.
+The patch files are not committed. Build them before a local build with `bash scripts/build-custom-magisk.sh` (CI does this for you).
 
 1. Push everything to the `main` branch of the GitHub repo.
-2. Actions tab -> "Build APK" -> download the `RootIndex-debug` artifact.
+2. Actions tab -> "Build APK" -> download the `HermesSU-debug` artifact.
 
 Local build: `gradle assembleDebug` (Gradle 8.10+, JDK 17).
 
-`app/debug.keystore` is committed on purpose: a fixed signing key means each new build installs over the last one.
+### Signing: release build vs dev build
+
+The root daemon on a patched phone trusts exactly one signing certificate as its manager. If that key were public, anyone could sign an app that the daemon trusts. So there are two kinds of build:
+
+- **Release** (`HermesSU-release`): signed with a **private** key. In CI this needs three repository secrets (`RELEASE_KEYSTORE_B64`, `RELEASE_KEY_ALIAS`, `RELEASE_KEY_PASSWORD`); create the key once with `bash scripts/make-release-key.sh`.
+- **Dev** (`HermesSU-DEV-INSECURE`): signed with the public `app/debug.keystore` (password `android`). It is built automatically when the secrets are missing (forks, local builds). The app shows a red warning on Home. Spare test phone only.
+
+A phone patched by one kind of build does not trust the other. If the key ever changes, phones must be patched again. Details and how to report problems: `SECURITY.md`.
 
 ## Screens
 
@@ -52,5 +59,5 @@ Home shows this phone (model, Android, kernel, bootloader, verified boot, slot, 
 ## Using it
 
 1. Power off the phone you want to root and boot it into fastboot (bootloader) mode.
-2. Connect it to the phone running Root Index with a USB cable. If nothing is detected, put a USB OTG adapter on the host phone and plug the cable into that.
+2. Connect it to the phone running HermesSU with a USB cable. If nothing is detected, put a USB OTG adapter on the host phone and plug the cable into that.
 3. Allow USB access when Android asks.

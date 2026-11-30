@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- The grouped-list grey, so the window never flashes a different colour before Compose draws. -->
-    <style name="Theme.RootIndex" parent="@android:style/Theme.DeviceDefault.Light.NoActionBar">
+    <style name="Theme.HermesSU" parent="@android:style/Theme.DeviceDefault.Light.NoActionBar">
         <item name="android:windowBackground">#FFF2F2F7</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>

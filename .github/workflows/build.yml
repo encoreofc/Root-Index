@@ -5,9 +5,16 @@ on:
     branches: [ main ]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      # "true" only when all three private-key secrets exist (see scripts/make-release-key.sh).
+      # Forks and anyone without the secrets get a clearly marked DEV build instead.
+      HAS_RELEASE_KEY: ${{ secrets.RELEASE_KEYSTORE_B64 != '' && secrets.RELEASE_KEY_PASSWORD != '' && secrets.RELEASE_KEY_ALIAS != '' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -31,13 +38,56 @@ jobs:
         with:
           gradle-version: 8.10.2
 
-      - name: Build our own Magisk natives (rebranded as Root Index)
+      - name: Self-test the trust script
+        run: python3 scripts/test_apk_trust.py
+
+      # RELEASE: the private key from the GitHub secrets (decoded to a temp file, removed at the end).
+      # DEV: the public debug key. Everything below is the same either way; only the key and the
+      # artifact name differ, so a dev build can never be mistaken for a release.
+      - name: Choose the signing key
+        shell: bash
+        env:
+          KEYSTORE_B64: ${{ secrets.RELEASE_KEYSTORE_B64 }}
+          RELEASE_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_PASS: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ "$HAS_RELEASE_KEY" = "true" ]; then
+            KS="$RUNNER_TEMP/hermessu-release.p12"
+            (umask 077; printf '%s' "$KEYSTORE_B64" | base64 -d > "$KS")
+            keytool -list -keystore "$KS" -storepass "$RELEASE_PASS" -alias "$RELEASE_ALIAS" > /dev/null
+            {
+              echo "HERMESSU_MODE=release"
+              echo "HERMESSU_KEYSTORE=$KS"
+              echo "HERMESSU_KEYSTORE_PASS=$RELEASE_PASS"
+              echo "HERMESSU_KEY_ALIAS=$RELEASE_ALIAS"
+              echo "HERMESSU_KEY_PASS=$RELEASE_PASS"
+              echo "APK_TASK=assembleRelease"
+              echo "APK=app/build/outputs/apk/release/app-release.apk"
+              echo "ARTIFACT_NAME=HermesSU-release"
+            } >> "$GITHUB_ENV"
+            echo "Signing mode: RELEASE (private key)"
+          else
+            {
+              echo "HERMESSU_MODE=dev"
+              echo "HERMESSU_KEYSTORE=$GITHUB_WORKSPACE/app/debug.keystore"
+              echo "HERMESSU_KEYSTORE_PASS=android"
+              echo "HERMESSU_KEY_ALIAS=androiddebugkey"
+              echo "HERMESSU_KEY_PASS=android"
+              echo "APK_TASK=assembleDebug"
+              echo "APK=app/build/outputs/apk/debug/app-debug.apk"
+              echo "ARTIFACT_NAME=HermesSU-DEV-INSECURE"
+            } >> "$GITHUB_ENV"
+            echo "::warning title=DEV build::No release key secrets found, so this APK is signed with the PUBLIC debug key. Test phone only. See SECURITY.md."
+          fi
+
+      - name: Build our own Magisk natives (rebranded as HermesSU)
         run: bash scripts/build-custom-magisk.sh
 
-      # riod (the app's own root daemon) is compiled by Gradle with this NDK. Installing it here, with
+      # hsud (the app's own root daemon) is compiled by Gradle with this NDK. Installing it here, with
       # the same version number as app/build.gradle.kts, keeps the build from depending on an
       # automatic download in the middle of Gradle.
-      - name: Install the NDK for riod
+      - name: Install the NDK for hsud
         shell: bash
         run: |
           export JAVA_HOME="$JAVA_HOME_17_X64"
@@ -47,7 +97,7 @@ jobs:
           "$SDKMANAGER" --install "ndk;27.2.12479018"
           ls "$ANDROID_HOME/ndk/27.2.12479018/toolchains/llvm/prebuilt"
 
-      - name: Build debug APK
+      - name: Build APK
         shell: bash
         run: |
           set -o pipefail
@@ -55,21 +105,25 @@ jobs:
           export JAVA_HOME="$JAVA_HOME_17_X64"
           export PATH="$JAVA_HOME/bin:$PATH"
           java -version
-          gradle assembleDebug --no-daemon --console=plain 2>&1 | tee build.log
+          gradle "$APK_TASK" --no-daemon --console=plain 2>&1 | tee build.log
 
       # The root daemon uninstalls a manager APK that lacks its version comment or has another
       # certificate. Add the comment, sign again (same key), then repeat the daemon's own checks.
       - name: Make the APK acceptable to the root daemon
         shell: bash
         run: |
-          APK=app/build/outputs/apk/debug/app-debug.apk
           APKSIGNER="$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -n 1)"
           python3 scripts/apk_trust.py stamp "$APK" build/magisk-trust
-          "$APKSIGNER" sign --ks app/debug.keystore --ks-key-alias androiddebugkey \
-            --ks-pass pass:android --key-pass pass:android \
+          "$APKSIGNER" sign --ks "$HERMESSU_KEYSTORE" --ks-key-alias "$HERMESSU_KEY_ALIAS" \
+            --ks-pass env:HERMESSU_KEYSTORE_PASS --key-pass env:HERMESSU_KEY_PASS \
             --v2-signing-enabled true --v4-signing-enabled false "$APK"
-          "$APKSIGNER" verify "$APK"
+          "$APKSIGNER" verify --print-certs "$APK"
           python3 scripts/apk_trust.py check "$APK" build/magisk-trust
+
+      # A release must never trust the public debug certificate, neither in the APK nor in the daemon.
+      - name: Release guard (no public key)
+        if: env.HERMESSU_MODE == 'release'
+        run: python3 scripts/apk_trust.py forbid-public "$APK" build/magisk-trust
 
       - name: Show the actual error
         if: failure()
@@ -98,23 +152,40 @@ jobs:
 
       - name: Check patch files inside the APK
         run: |
-          unzip -p app/build/outputs/apk/debug/*.apk lib/arm64-v8a/libbootimg.so \
+          unzip -p "$APK" lib/arm64-v8a/libbootimg.so \
             | cmp - app/src/main/jniLibs/arm64-v8a/libbootimg.so
           for f in magiskinit magisk magiskpolicy busybox init-ld boot_patch.sh util_functions.sh; do
-            unzip -p app/build/outputs/apk/debug/*.apk "assets/patch/$f" \
+            unzip -p "$APK" "assets/patch/$f" \
               | cmp - "app/src/main/assets/patch/$f"
           done
 
-      - name: Check riod inside the APK
+      - name: Check hsud inside the APK
         run: |
-          APK="$(ls app/build/outputs/apk/debug/*.apk | head -n 1)"
-          unzip -p "$APK" lib/arm64-v8a/libriod.so > riod.bin
-          test -s riod.bin
-          file riod.bin
-          file riod.bin | grep -q "ARM aarch64"
-          grep -aq "rootindex.riod.v1" riod.bin
+          unzip -p "$APK" lib/arm64-v8a/libhsud.so > hsud.bin
+          test -s hsud.bin
+          file hsud.bin
+          file hsud.bin | grep -q "ARM aarch64"
+          grep -aq "hermessu.hsud.v1" hsud.bin
+
+      # Publish the APK with its SHA-256 and the signing certificate fingerprint, so anyone can check
+      # later that a file they hold is the one this build made and is signed by the expected key.
+      - name: Collect the APK, checksum and certificate fingerprint
+        shell: bash
+        run: |
+          mkdir -p dist
+          cp "$APK" "dist/$ARTIFACT_NAME.apk"
+          (cd dist && sha256sum "$ARTIFACT_NAME.apk" > "$ARTIFACT_NAME.apk.sha256")
+          APKSIGNER="$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -n 1)"
+          "$APKSIGNER" verify --print-certs "$APK" | grep -i "SHA-256" | tee "dist/$ARTIFACT_NAME.cert-sha256.txt"
+          cat "dist/$ARTIFACT_NAME.apk.sha256"
 
       - uses: actions/upload-artifact@v4
         with:
-          name: RootIndex-debug
-          path: app/build/outputs/apk/debug/*.apk
+          name: ${{ env.ARTIFACT_NAME }}
+          path: dist/*
+
+      # The decoded private key must not outlive the job.
+      - name: Remove the key file
+        if: always()
+        shell: bash
+        run: rm -f "$RUNNER_TEMP/hermessu-release.p12"

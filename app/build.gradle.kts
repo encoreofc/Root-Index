@@ -21,10 +21,13 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
-// The NDK that builds riod. CI installs exactly this version with sdkmanager.
-val riodNdkVersion = "27.2.12479018"
+// The NDK that builds hsud. CI installs exactly this version with sdkmanager.
+val hsudNdkVersion = "27.2.12479018"
 
 private val localProperties = rootProject.file("local.properties")
+
+// True only for a real release build: the private key then comes from the environment (see signingConfigs).
+val releaseSigning: Boolean = System.getenv("HERMESSU_MODE") == "release"
 
 fun versionPart(ndk: File, index: Int): Int = ndk.name.split('.').getOrNull(index)?.toIntOrNull() ?: 0
 
@@ -32,7 +35,7 @@ fun versionPart(ndk: File, index: Int): Int = ndk.name.split('.').getOrNull(inde
  * Finds the NDK folder by looking in the Android SDK directly (ANDROID_HOME, ANDROID_SDK_ROOT, then
  * sdk.dir in local.properties), instead of asking Android Gradle Plugin, whose answer was empty on CI.
  * The pinned [version] is preferred; if it is missing, the newest installed NDK is used and a warning
- * is printed, because any recent NDK can build riod.
+ * is printed, because any recent NDK can build hsud.
  */
 fun locateNdk(version: String): File {
     val sdkDirFromFile = localProperties.takeIf { it.isFile }?.let { file ->
@@ -51,7 +54,7 @@ fun locateNdk(version: String): File {
         .sortedWith(compareBy<File>({ versionPart(it, 0) }, { versionPart(it, 1) }, { versionPart(it, 2) }))
     val newest = installed.lastOrNull()
     if (newest != null) {
-        logger.warn("NDK $version is not installed; building riod with ${newest.name} instead.")
+        logger.warn("NDK $version is not installed; building hsud with ${newest.name} instead.")
         return newest
     }
     throw GradleException(
@@ -61,13 +64,13 @@ fun locateNdk(version: String): File {
 }
 
 /**
- * Builds riod (src/main/cpp/riod.c), the app's own small root daemon, for arm64.
+ * Builds hsud (src/main/cpp/hsud.c), the app's own small root daemon, for arm64.
  *
- * riod is a plain command-line program, so the NDK's clang is called directly: no CMake, no
- * externalNativeBuild. The result is named libriod.so only so that it is packed into the APK and
- * unpacked on install; at run time it is copied to /data/adb/riod and started from there.
+ * hsud is a plain command-line program, so the NDK's clang is called directly: no CMake, no
+ * externalNativeBuild. The result is named libhsud.so only so that it is packed into the APK and
+ * unpacked on install; at run time it is copied to /data/adb/hsud and started from there.
  */
-abstract class BuildRiodTask : DefaultTask() {
+abstract class BuildHsudTask : DefaultTask() {
     @get:InputFile
     @get:PathSensitive(PathSensitivity.NONE)
     abstract val source: RegularFileProperty
@@ -89,14 +92,14 @@ abstract class BuildRiodTask : DefaultTask() {
         val toolchains = File(ndkPath.get(), "toolchains/llvm/prebuilt")
         val prebuilt = toolchains.listFiles()?.singleOrNull { it.isDirectory }
             ?: throw GradleException("NDK ${ndkVersion.get()} has no toolchain in $toolchains")
-        // The "26" is the lowest Android version riod is built for; the app's minSdk is 26 as well.
+        // The "26" is the lowest Android version hsud is built for; the app's minSdk is 26 as well.
         val clang = prebuilt.resolve("bin/aarch64-linux-android26-clang")
         if (!clang.canExecute()) throw GradleException("NDK compiler not found: $clang")
 
         val abiDir = outputDir.get().asFile.resolve("arm64-v8a")
         abiDir.deleteRecursively()
         abiDir.mkdirs()
-        val output = abiDir.resolve("libriod.so")
+        val output = abiDir.resolve("libhsud.so")
         execOperations.exec {
             commandLine(
                 clang.absolutePath,
@@ -108,25 +111,30 @@ abstract class BuildRiodTask : DefaultTask() {
                 source.get().asFile.absolutePath
             )
         }
-        if (!output.isFile || output.length() == 0L) throw GradleException("riod was not built")
+        if (!output.isFile || output.length() == 0L) throw GradleException("hsud was not built")
     }
 }
 
 android {
-    namespace = "com.rootindex.app"
+    namespace = "com.hermessu.app"
     compileSdk = 35
-    ndkVersion = riodNdkVersion
+    ndkVersion = hsudNdkVersion
 
     defaultConfig {
-        applicationId = "com.rootindex.app"
+        applicationId = "com.hermessu.app"
         minSdk = 26
         targetSdk = 34
         versionCode = 2
         versionName = "0.2.0"
     }
 
-    // A fixed, committed debug key: every CI build is signed the same way,
-    // so a new build installs over the previous one without uninstalling first.
+    // TWO keys, on purpose (see SECURITY.md):
+    //  - "debug": app/debug.keystore is committed and its password is public. Dev builds only, for a spare
+    //    test phone. A root daemon built to trust this key trusts anyone who signs with it.
+    //  - "hermessuRelease": a private key, read from the environment (HERMESSU_MODE=release plus
+    //    HERMESSU_KEYSTORE, HERMESSU_KEYSTORE_PASS, HERMESSU_KEY_ALIAS, HERMESSU_KEY_PASS). CI fills these
+    //    from GitHub secrets; scripts/make-release-key.sh creates the key. Without it the release
+    //    build is left UNSIGNED instead of silently falling back to the public key.
     signingConfigs {
         getByName("debug") {
             storeFile = file("debug.keystore")
@@ -134,13 +142,33 @@ android {
             keyAlias = "androiddebugkey"
             keyPassword = "android"
         }
+        if (releaseSigning) {
+            create("hermessuRelease") {
+                storeFile = file(requireNotNull(System.getenv("HERMESSU_KEYSTORE")) { "HERMESSU_KEYSTORE is not set" })
+                storeType = "pkcs12"
+                storePassword = requireNotNull(System.getenv("HERMESSU_KEYSTORE_PASS")) { "HERMESSU_KEYSTORE_PASS is not set" }
+                keyAlias = requireNotNull(System.getenv("HERMESSU_KEY_ALIAS")) { "HERMESSU_KEY_ALIAS is not set" }
+                keyPassword = requireNotNull(System.getenv("HERMESSU_KEY_PASS")) { "HERMESSU_KEY_PASS is not set" }
+            }
+        }
     }
 
     buildTypes {
-        release {
-            isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("debug")
+        getByName("debug") {
+            // Signed with the public key: marked in the version name and shown as a warning in the app.
+            versionNameSuffix = "-dev"
+            buildConfigField("boolean", "DEV_KEY", "true")
         }
+        getByName("release") {
+            isMinifyEnabled = false
+            buildConfigField("boolean", "DEV_KEY", "false")
+            signingConfig = if (releaseSigning) signingConfigs.getByName("hermessuRelease") else null
+        }
+    }
+
+    // Lint must not fail a release build over warnings; the real checks are the CI steps.
+    lint {
+        abortOnError = false
     }
 
     compileOptions {
@@ -155,7 +183,7 @@ android {
             useLegacyPackaging = true
             // Ship the prebuilt binary byte-for-byte.
             keepDebugSymbols += "**/libbootimg.so"
-            keepDebugSymbols += "**/libriod.so"
+            keepDebugSymbols += "**/libhsud.so"
         }
     }
 
@@ -165,16 +193,16 @@ android {
     }
 }
 
-// Every variant builds riod and packs the result next to the other native libraries.
+// Every variant builds hsud and packs the result next to the other native libraries.
 androidComponents {
     onVariants { variant ->
         val capitalized = variant.name.replaceFirstChar { it.uppercase() }
-        val buildRiod = tasks.register<BuildRiodTask>("buildRiod$capitalized") {
-            source.set(layout.projectDirectory.file("src/main/cpp/riod.c"))
-            ndkPath.set(providers.provider { locateNdk(riodNdkVersion).absolutePath })
-            ndkVersion.set(riodNdkVersion)
+        val buildHsud = tasks.register<BuildHsudTask>("buildHsud$capitalized") {
+            source.set(layout.projectDirectory.file("src/main/cpp/hsud.c"))
+            ndkPath.set(providers.provider { locateNdk(hsudNdkVersion).absolutePath })
+            ndkVersion.set(hsudNdkVersion)
         }
-        variant.sources.jniLibs?.addGeneratedSourceDirectory(buildRiod, BuildRiodTask::outputDir)
+        variant.sources.jniLibs?.addGeneratedSourceDirectory(buildHsud, BuildHsudTask::outputDir)
     }
 }
 

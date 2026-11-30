@@ -12,9 +12,9 @@
     <application
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
-        android:label="Root Index"
+        android:label="HermesSU"
         android:supportsRtl="true"
-        android:theme="@style/Theme.RootIndex">
+        android:theme="@style/Theme.HermesSU">
         <activity
             android:name=".MainActivity"
             android:exported="true"
