@@ -62,6 +62,7 @@ object I {
     val Tag by lazy { icon("tag", "M3 12 V5 A2 2 0 0 1 5 3 H12 L21 12 L12 21 Z M8 8 L8 8.1") }
     val Key by lazy { icon("key", "M8 11 A4.5 4.5 0 1 1 7.99 11 Z M11.3 12.2 L20 3.5 M16.5 7 L19.5 10 M14 9.5 L16 11.5") }
     val Bolt by lazy { icon("bolt", "M13 2.5 L5 13.5 H11 L10 21.5 L19 10 H13 Z") }
+    val Telegram by lazy { icon("telegram", "M21.5 3 L2.8 10.2 L9.6 12.9 L12.3 20.6 Z M9.6 12.9 L21.5 3 M9.6 12.9 L10.2 17.6 L12.3 20.6") }
     val Vibrate by lazy { icon("vibrate", "M9.5 4 H14.5 A1.5 1.5 0 0 1 16 5.5 V18.5 A1.5 1.5 0 0 1 14.5 20 H9.5 A1.5 1.5 0 0 1 8 18.5 V5.5 A1.5 1.5 0 0 1 9.5 4 Z M4.5 9 V15 M19.5 9 V15 M2 11 V13 M22 11 V13") }
     val Anchor by lazy { icon("anchor", "M12 3 A2.5 2.5 0 1 1 11.99 3 Z M12 8 V21 M4 13 C4 17.5 7.5 21 12 21 C16.5 21 20 17.5 20 13 M8.5 11.5 H15.5") }
     val BackChevron by lazy { icon("back_chevron", "M15 5 L8 12 L15 19", 2.6f, mirror = true) }

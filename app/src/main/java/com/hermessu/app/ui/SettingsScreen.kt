@@ -1,6 +1,8 @@
 package com.hermessu.app.ui
 
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -54,6 +56,19 @@ fun SettingsScreen(
 
         Section("Updates")
         UpdateCard(compact = false)
+
+        Section("Community")
+        SettingsRow(
+            I.Telegram,
+            "Join HermesSU on Telegram",
+            "Updates, help and news. t.me/HermesSUApp"
+        ) {
+            try {
+                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/HermesSUApp")))
+            } catch (e: Exception) {
+                // No app or browser can open the link: nothing to do.
+            }
+        }
 
         Section("About")
         SettingsRow(I.Info, "About") { onAbout() }
