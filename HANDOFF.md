@@ -77,6 +77,12 @@ root-এর মূল logic (data/su, data/patch, Flasher, daemon) ছোঁয�
 - **মনে রাখার কথা:** key বদলালে আগে patch করা ফোন নতুন APK মানবে না, আবার patch লাগবে। dev আর release-এর patch পরস্পর মানে না।
 - **যাচাই:** shell script আর Python টেস্ট sandbox-এ চলেছে, `make-release-key.sh` দিয়ে আসল PKCS12 key বানিয়ে base64 round-trip ও `signing-env.sh` পরীক্ষা হয়েছে। **Gradle/Kotlin/CI-তে চলেনি** (gradle, kotlinc ছিল না)। সম্ভাব্য সমস্যা: `storeType = "pkcs12"`, `getByName("release")` ব্লক, `HomeScreen.kt`-এ `BuildConfig` import, আর `apksigner --ks-pass env:`। CI-তে লাল হলে `Show the actual error` ধাপের আউটপুট দেখো।
 
+## অপরিবর্তনীয় নিয়ম — অটো-আপডেট ও অ্যাপের নাম/আইকন (৩০ নভেম্বর ২০২৬)
+Owner-এর জন্য এটা খুব গুরুত্বপূর্ণ: নাম, আইকন, UI, লজিক, সবকিছুর বদল যেন শুধু push করলেই সব ফোনে আপডেট হয়ে যায়।
+- **নাম:** `app/src/main/res/values/strings.xml`-এর `app_name`। **আইকন:** `res/mipmap-anydpi-v26/ic_launcher.xml` ও `res/drawable/ic_launcher_fg.xml`। এগুলো APK-র ভেতরেই থাকে, তাই আপডেট ইনস্টল হলে নতুন নাম-আইকন নিজে আসে; আলাদা কিছু লাগে না। ফোনের launcher কিছুক্ষণ পুরোনো আইকন দেখাতে পারে (cache)।
+- **কখনো বদলানো যাবে না:** `applicationId = "com.hermessu.app"` (বদলালে সেটা আলাদা অ্যাপ হয়ে যায়, আপডেট আসে না, আর patch করা ফোনের daemon শুধু এই package-কে manager মানে) এবং release signing key।
+- নতুন আইকন/নাম দিলে `versionCode` নিজে বাড়ে (CI run নম্বর), তাই আলাদা কিছু করতে হয় না।
+
 ## Step 14 — self-update (৩০ নভেম্বর ২০২৬)
 - **CI:** `build.yml` release key থাকলে GitHub Release বানায় (tag `build-<versionCode>`): APK, `.sha256`, `.cert-sha256.txt`, `update.json` (`scripts/make_update_manifest.py`)। `versionCode` = run নম্বর + ১০০ (`HERMESSU_VERSION_CODE`), `BuildConfig.UPDATE_URL` = `https://github.com/<repo>/releases/latest/download/update.json`। DEV build কখনো publish বা auto-update হয় না।
 - **অ্যাপ (`data/update/`):** `UpdateManifest` (শুধু নিজের repo-র release URL), `UpdateDownloader` (https, Range resume, progress), `UpdateVerifier` (size, SHA-256, package, newer versionCode, cert == manifest == চলমান অ্যাপের cert), `UpdateInstaller` + `UpdateResultReceiver` (PackageInstaller, `USER_ACTION_NOT_REQUIRED`), `Updater` (state machine), `UpdateJobService` (৬ ঘণ্টা, unmetered, persisted)। `AppBusy` + `MainViewModel.busyProbe`: flash/patch/restore/unlock চলার সময় install অপেক্ষায় থাকে।

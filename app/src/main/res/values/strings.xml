@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The name under the launcher icon and in Android's app list. Changing it here changes it on every
+         phone with the next self-update. -->
+    <string name="app_name">HermesSU</string>
+</resources>
