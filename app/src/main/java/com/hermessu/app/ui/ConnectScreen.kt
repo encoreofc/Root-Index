@@ -60,7 +60,7 @@ fun ConnectScreen(
 
         when (ui.status) {
             ConnectStatus.WAITING_FOR_CABLE -> WaitingCard()
-            ConnectStatus.NEEDS_PERMISSION -> MessageCard(I.Usb, "Waiting for permission", "Allow USB access on the system prompt to continue.")
+            ConnectStatus.NEEDS_PERMISSION -> MessageCard(I.Usb, "Waiting for permission", "Allow USB access")
             ConnectStatus.CONNECTING -> BusyCard()
             ConnectStatus.CONNECTED -> ui.device?.let { DeviceCard(it) }
             ConnectStatus.ERROR -> MessageCard(I.Close, "Couldn't connect", ui.error ?: "Unknown error", isError = true)
@@ -76,9 +76,9 @@ fun ConnectScreen(
         Panel {
             NumberRow(1, "Power off the other phone.")
             Hairline()
-            NumberRow(2, "Hold Volume Down + Power until the bootloader screen appears. The keys differ by brand.")
+            NumberRow(2, "Hold Volume Down + Power until the bootloader screen")
             Hairline()
-            NumberRow(3, "Connect it to this phone with a USB-C cable. If nothing is found, plug the cable into a USB OTG adapter on this phone.")
+            NumberRow(3, "Connect it with a USB-C cable")
         }
         GhostButton("Scan again") { vm.scan() }
     }
@@ -103,7 +103,7 @@ private fun WaitingCard() {
             IconBadge(I.Usb)
             Text("Connect the other phone", style = T.h2, textAlign = TextAlign.Center)
             Text(
-                "It must already be in fastboot (bootloader) mode.",
+                "Fastboot mode",
                 style = T.small,
                 textAlign = TextAlign.Center
             )
@@ -165,7 +165,6 @@ private fun UnlockEntry(device: DeviceInfo, onUnlock: () -> Unit, onBootImage: (
             Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 IconBadge(I.Unlock, tint = C.ok)
                 Text("Bootloader unlocked", style = T.h2)
-                Text("Ready for the next step: its boot image.", style = T.small)
             }
         }
         PrimaryButton("Get the boot image", I.Chip) { onBootImage() }
@@ -180,10 +179,9 @@ private fun TempBlocked(vm: MainViewModel) {
     Panel(tint = C.mixed) {
         Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             IconBadge(I.Info, tint = C.mixed)
-            Text("Temporary root is not possible here", style = T.h2)
+            Text("Temporary root unavailable", style = T.h2)
             Text(
-                "This phone keeps its ramdisk in init_boot. That image cannot be started on its own, " +
-                    "so root can only be written permanently.",
+                "This phone supports permanent root only.",
                 style = T.small
             )
         }

@@ -252,14 +252,14 @@ fun InfoRow(icon: ImageVector, label: String, value: String, valueColor: Color =
 
 /** A tappable settings-style row: icon, title, subtitle, chevron. */
 @Composable
-fun SettingsRow(icon: ImageVector, title: String, subtitle: String, onClick: () -> Unit) {
+fun SettingsRow(icon: ImageVector, title: String, subtitle: String? = null, onClick: () -> Unit) {
     Panel(onClick = onClick) {
         Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
             IconBadge(icon)
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 Text(title, style = T.body)
-                Text(subtitle, style = T.small)
+                if (subtitle != null) Text(subtitle, style = T.small)
             }
             Ico(I.Chevron, C.muted, 20.dp)
         }
@@ -271,7 +271,7 @@ fun SettingsRow(icon: ImageVector, title: String, subtitle: String, onClick: () 
  * switch must stay silent when it turns the vibration off.
  */
 @Composable
-fun ToggleRow(icon: ImageVector, title: String, subtitle: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+fun ToggleRow(icon: ImageVector, title: String, subtitle: String? = null, checked: Boolean, onChange: (Boolean) -> Unit) {
     Panel {
         Row(
             Modifier
@@ -284,7 +284,7 @@ fun ToggleRow(icon: ImageVector, title: String, subtitle: String, checked: Boole
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 Text(title, style = T.body)
-                Text(subtitle, style = T.small)
+                if (subtitle != null) Text(subtitle, style = T.small)
             }
             Spacer(Modifier.width(12.dp))
             SoftSwitch(checked = checked, onCheckedChange = null)

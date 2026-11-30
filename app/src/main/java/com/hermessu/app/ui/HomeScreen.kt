@@ -58,7 +58,7 @@ fun HomeScreen(
             // Signed with the public debug key: the root daemon built into this APK trusts anyone with that key.
             Panel(tint = C.bad) {
                 Text(
-                    "Test build, signed with a public key. Use it only on a spare phone, never on one you rely on.",
+                    "Test build. Public signing key. Spare phone only.",
                     style = T.body,
                     modifier = Modifier.padding(14.dp)
                 )
@@ -72,14 +72,14 @@ fun HomeScreen(
             icon = I.Clock,
             tint = C.mixed,
             title = "Temporary",
-            detail = "Starts the phone once with root. A restart brings the normal system back.",
+            detail = "Until the next restart",
             onClick = onTemporary
         )
         RootOption(
             icon = I.Anchor,
             tint = C.ink,
             title = "Permanent",
-            detail = "Root stays after every restart.",
+            detail = "Survives restarts",
             onClick = { sheet = true }
         )
         Spacer(Modifier.height(12.dp))
@@ -100,17 +100,17 @@ private class Look(val mark: Mark?, val title: String, val detail: String, val t
 private fun StatusCard(state: HomeViewModel.RootState, onRecheck: () -> Unit) {
     val look = when (state) {
         HomeViewModel.RootState.Checking ->
-            Look(null, "Checking", "Asking this phone for root\u2026", null)
+            Look(null, "Checking", "", null)
         is HomeViewModel.RootState.Rooted ->
             Look(Mark.YES, "Rooted", listOfNotNull(state.kind.label, state.version).joinToString(" "), C.ok)
         is HomeViewModel.RootState.Denied ->
             Look(
                 Mark.NO, "Not rooted",
-                "A root program answered, but HermesSU was not allowed. Allow it there, then check again.",
+                "Not allowed for HermesSU",
                 C.mixed
             )
         HomeViewModel.RootState.Missing ->
-            Look(Mark.NO, "Not rooted", "No root access on this phone.", null)
+            Look(Mark.NO, "Not rooted", "", null)
     }
     Panel(tint = look.tint) {
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, top = 14.dp, bottom = 14.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -124,7 +124,7 @@ private fun StatusCard(state: HomeViewModel.RootState, onRecheck: () -> Unit) {
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 Text(look.title, style = T.hero)
-                Text(look.detail, style = T.small)
+                if (look.detail.isNotBlank()) Text(look.detail, style = T.small)
             }
             val checking = state == HomeViewModel.RootState.Checking
             Box(
@@ -144,7 +144,7 @@ private fun DeviceCard(device: HostDevice?) {
     Section("This phone")
     Panel {
         if (device == null) {
-            Text("Reading this phone\u2026", style = T.small, modifier = Modifier.padding(16.dp))
+            Box(Modifier.fillMaxWidth().height(56.dp))
             return@Panel
         }
         val rows = buildList {
@@ -204,8 +204,8 @@ private fun PermanentSheet(onDismiss: () -> Unit, onCable: () -> Unit, onLocal: 
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text("Permanent root", style = T.hero, modifier = Modifier.padding(start = 4.dp))
-            SettingsRow(I.Usb, "Another phone", "Unlock, patch and write it over a USB cable.") { onCable() }
-            SettingsRow(I.Phone, "This phone", "Patch and write its own boot partition. Needs root it already has.") { onLocal() }
+            SettingsRow(I.Usb, "Another phone", "USB cable") { onCable() }
+            SettingsRow(I.Phone, "This phone", "Needs existing root") { onLocal() }
         }
     }
 }

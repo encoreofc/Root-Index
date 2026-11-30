@@ -61,28 +61,14 @@ fun LocalRootScreen(vm: MainViewModel, onBack: () -> Unit) {
             Panel(tint = C.mixed) {
                 Column(Modifier.fillMaxWidth().padding(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     IconBadge(I.Shield, tint = C.mixed)
-                    Text("This skips the bootloader check", style = T.h2)
-                    Text(
-                        "The cable flow only ever writes after this phone's own bootloader confirms it is " +
-                            "unlocked. Here that cannot be checked: a locked bootloader can still grant root " +
-                            "through a kernel issue, and Verified Boot judges the result on its own terms after " +
-                            "a restart. A checked backup is required below for exactly this reason.",
-                        style = T.small
-                    )
+                    Text("Bootloader not checked", style = T.h2)
+                    Text("A backup is required first.", style = T.small)
                 }
             }
         }
 
         when (local.phase) {
             LocalPhase.IDLE -> {
-                Panel {
-                    InfoLine(
-                        I.Info,
-                        "Uses root this phone already has (temporary root, KernelSU or Magisk). No cable or second phone needed."
-                    )
-                    Hairline()
-                    InfoLine(I.Chip, "Reads the stock partition, patches it on this phone, then writes it back.")
-                }
                 PrimaryButton("Check for root", I.Terminal) { vm.checkLocalRoot() }
             }
 
@@ -102,7 +88,6 @@ fun LocalRootScreen(vm: MainViewModel, onBack: () -> Unit) {
                     }
                 }
                 PrimaryButton("Back up this partition", I.Shield) { vm.backupLocalBoot() }
-                Centered("Required before patching. It is the way back if a write goes wrong.")
             }
 
             LocalPhase.BACKING_UP -> BusyCard(local.line ?: "Reading")
@@ -112,8 +97,7 @@ fun LocalRootScreen(vm: MainViewModel, onBack: () -> Unit) {
                     Column(Modifier.fillMaxWidth().padding(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         IconBadge(I.Check, tint = C.ok)
                         Text("Backup read and checked", style = T.h2)
-                        Text("Keep a copy somewhere else too, in case this app's storage is ever cleared.", style = T.small)
-                    }
+                                            }
                 }
                 GhostButton("Save a copy of the backup") {
                     backupSaver.launch("stock_${local.target?.partition ?: "boot"}.img")
@@ -122,12 +106,12 @@ fun LocalRootScreen(vm: MainViewModel, onBack: () -> Unit) {
 
                 Section("Patch settings")
                 Panel {
-                    LocalOption("Keep verified boot", "Leave on for Android 10 and newer.", local.keepVerity) {
+                    LocalOption("Keep verified boot", "Android 10+", local.keepVerity) {
                         vm.setLocalPatchOptions(it, local.keepForceEncrypt)
                     }
                     Hairline()
                     LocalOption(
-                        "Keep forced encryption", "Leave on if this phone's data is encrypted, as most are.",
+                        "Keep forced encryption", "Encrypted phones",
                         local.keepForceEncrypt
                     ) { vm.setLocalPatchOptions(local.keepVerity, it) }
                 }
@@ -141,8 +125,7 @@ fun LocalRootScreen(vm: MainViewModel, onBack: () -> Unit) {
                     Column(Modifier.fillMaxWidth().padding(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         IconBadge(I.Check, tint = C.ok)
                         Text("Image patched", style = T.h2)
-                        Text("Nothing on this phone has changed yet. Writing it is the next step.", style = T.small)
-                    }
+                                            }
                 }
                 GhostButton("Save a copy of the patched image") {
                     patchedSaver.launch("patched_${local.target?.partition ?: "boot"}.img")
@@ -153,20 +136,18 @@ fun LocalRootScreen(vm: MainViewModel, onBack: () -> Unit) {
                 GhostButton("Patch again") { vm.startLocalPatch() }
             }
 
-            LocalPhase.FLASHING -> BusyCard(local.line ?: "Writing\u2026", note = "Do not close the app or let the phone sleep.")
+            LocalPhase.FLASHING -> BusyCard(local.line ?: "Writing\u2026", note = "Keep the app open")
 
             LocalPhase.DONE -> {
                 Panel(tint = C.ok) {
                     Column(Modifier.fillMaxWidth().padding(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         IconBadge(I.Check, tint = C.ok)
                         Text("Written and confirmed", style = T.h2)
-                        Text("The partition was read back and matches what was patched. Restart to finish.", style = T.small)
-                    }
+                                            }
                 }
                 PrimaryButton("Restart this phone", I.Usb) { vm.rebootLocalDevice() }
                 if (local.rebootMessage != null) Centered(local.rebootMessage)
-                Centered("After it starts, reopen the app and check for root again to confirm it worked.")
-            }
+                            }
 
             LocalPhase.FAILED -> {
                 ProblemCard("It did not work", listOfNotNull(local.failure), local.detail)
@@ -196,8 +177,7 @@ fun LocalRootScreen(vm: MainViewModel, onBack: () -> Unit) {
             title = { Text("Write the patched image now?", style = T.h2) },
             text = {
                 Text(
-                    "This overwrites ${local.target?.partition ?: "the partition"} on this phone right now, with " +
-                        "no bootloader-unlock safety net behind it. Make sure the backup above is saved somewhere safe.",
+                    "Overwrites ${local.target?.partition ?: "the partition"} on this phone.",
                     style = T.small
                 )
             },

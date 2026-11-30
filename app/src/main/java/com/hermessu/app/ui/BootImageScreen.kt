@@ -67,18 +67,11 @@ fun BootImageScreen(vm: MainViewModel, onBack: () -> Unit, onNext: () -> Unit) {
 
                 if (connected) boot.target?.let { TargetPanel(it) }
 
-                Section("Where the image comes from")
-                Panel {
-                    InfoLine(I.Usb, "Read from the phone: copies the partition over the cable. Some phones do not allow this.")
-                    Hairline()
-                    InfoLine(I.Upload, "Choose a file: pick the stock boot image from this phone's storage, from the same firmware the target phone runs now.")
-                }
-
                 PrimaryButton("Read from the phone", I.Usb, enabled = connected) { vm.fetchBootImage() }
                 GhostButton("Choose a file instead") { picker.launch(arrayOf("*/*")) }
                 if (!connected) {
                     Text(
-                        "Connect the target phone in fastboot mode to read from it.",
+                        "Connect in fastboot mode",
                         style = T.small,
                         textAlign = TextAlign.Center,
                         modifier = Modifier.fillMaxWidth()
@@ -203,7 +196,7 @@ private fun ReadyCard() {
         Column(Modifier.fillMaxWidth().padding(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             IconBadge(I.Check, tint = C.ok)
             Text("Boot image ready", style = T.h2)
-            Text("The file passed the checks. Continue to patch it.", style = T.small)
+            Text("Checked", style = T.small)
         }
     }
 }
@@ -228,7 +221,7 @@ private fun NoticeCard(reason: String, reply: String?) {
             Text("The phone did not hand it over", style = T.h2)
             Text(reason, style = T.small)
             if (!reply.isNullOrBlank()) Text(reply, style = T.mono)
-            Text("Choose the boot image file from this phone's storage instead.", style = T.small)
+            Text("Choose a file instead", style = T.small)
         }
     }
 }

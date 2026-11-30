@@ -20,8 +20,7 @@ import com.hermessu.app.BuildConfig
 /** Everything that is not part of getting root, grouped and one row per item. */
 @Composable
 fun SettingsScreen(
-    onAbout: () -> Unit,
-    onBrands: () -> Unit
+    onAbout: () -> Unit
 ) {
     val haptics = LocalHaptics.current
     val context = LocalContext.current
@@ -49,16 +48,12 @@ fun SettingsScreen(
         ToggleRow(
             icon = I.Vibrate,
             title = "Haptic feedback",
-            subtitle = "A short vibration when you tap a button, tab or switch",
             checked = haptics.enabled,
             onChange = { haptics.update(it) }
         )
 
-        Section("Help")
-        SettingsRow(I.Shield, "Before you unlock", "Notes by phone brand") { onBrands() }
-
         Section("About")
-        SettingsRow(I.Info, "About HermesSU", "Version, licence and credits") { onAbout() }
+        SettingsRow(I.Info, "About") { onAbout() }
         Spacer(Modifier.height(12.dp))
     }
 }

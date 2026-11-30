@@ -29,7 +29,6 @@ import androidx.compose.ui.Modifier
 import com.hermessu.app.ui.BootImageScreen
 import com.hermessu.app.ui.BootOnceScreen
 import com.hermessu.app.ui.BottomNav
-import com.hermessu.app.ui.BrandScreen
 import com.hermessu.app.ui.C
 import com.hermessu.app.ui.ConnectScreen
 import com.hermessu.app.ui.FlashScreen
@@ -53,7 +52,7 @@ import com.hermessu.app.ui.appBackground
  *
  * CABLE is the first stage of both flows. Temporary root ends in BOOT_ONCE, permanent root in FLASH.
  */
-private enum class Page { TABS, ABOUT, CABLE, UNLOCK, BOOT_IMAGE, PATCH, FLASH, BOOT_ONCE, VERIFY, BRANDS, LOCAL_ROOT }
+private enum class Page { TABS, ABOUT, CABLE, UNLOCK, BOOT_IMAGE, PATCH, FLASH, BOOT_ONCE, VERIFY, LOCAL_ROOT }
 
 @OptIn(ExperimentalLayoutApi::class)
 class MainActivity : ComponentActivity() {
@@ -84,7 +83,7 @@ class MainActivity : ComponentActivity() {
 
                 BackHandler(enabled = page != Page.TABS || tab != RootTab.HOME) {
                     when (page) {
-                        Page.ABOUT, Page.BRANDS -> {
+                        Page.ABOUT -> {
                             page = Page.TABS
                             tab = RootTab.SETTINGS
                         }
@@ -122,7 +121,6 @@ class MainActivity : ComponentActivity() {
                                     onBack = { page = if (vm.mode == RootMode.TEMPORARY) Page.BOOT_ONCE else Page.FLASH },
                                     onDone = { page = Page.TABS }
                                 )
-                                Page.BRANDS -> BrandScreen(onBack = { page = Page.TABS; tab = RootTab.SETTINGS })
                                 Page.LOCAL_ROOT -> LocalRootScreen(vm, onBack = { page = Page.TABS })
                                 Page.TABS -> when (tab) {
                                     RootTab.HOME -> HomeScreen(
@@ -133,10 +131,7 @@ class MainActivity : ComponentActivity() {
                                     )
                                     RootTab.SUPERUSER -> SuperuserScreen()
                                     RootTab.TERMINAL -> TerminalScreen(term, vm)
-                                    RootTab.SETTINGS -> SettingsScreen(
-                                        onAbout = { page = Page.ABOUT },
-                                        onBrands = { page = Page.BRANDS }
-                                    )
+                                    RootTab.SETTINGS -> SettingsScreen(onAbout = { page = Page.ABOUT })
                                 }
                             }
                         }

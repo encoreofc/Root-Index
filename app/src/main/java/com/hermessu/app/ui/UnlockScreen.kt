@@ -65,22 +65,11 @@ fun UnlockScreen(vm: MainViewModel, onBack: () -> Unit, onNext: () -> Unit = {})
                         },
                         title = "OEM unlocking",
                         detail = when (unlock.oemUnlock) {
-                            true -> "The phone allows unlocking."
-                            false -> "Turn it on in Settings > Developer options, then boot into fastboot again."
-                            null -> "The phone did not say. The unlock may still work."
+                            true -> "Enabled"
+                            false -> "Off. Enable it in Developer options."
+                            null -> "Unknown"
                         }
                     )
-                }
-
-                Section("Before you begin")
-                Panel {
-                    NoteRow(I.Shield, "Back up the target phone. Unlocking erases all of its data.")
-                    Hairline()
-                    NoteRow(I.Key, "Turn on OEM unlocking in Settings > Developer options on the target phone before booting it into fastboot.")
-                    Hairline()
-                    NoteRow(I.Bolt, "Some brands need approval or a code from the manufacturer before this works.")
-                    Hairline()
-                    NoteRow(I.Usb, "Keep the cable connected and the battery above half.")
                 }
 
                 PrimaryButton("Unlock bootloader", I.Unlock, enabled = ui.status == ConnectStatus.CONNECTED) {
@@ -88,7 +77,7 @@ fun UnlockScreen(vm: MainViewModel, onBack: () -> Unit, onNext: () -> Unit = {})
                 }
                 if (ui.status != ConnectStatus.CONNECTED) {
                     Text(
-                        "Connect the target phone in fastboot mode to continue.",
+                        "Connect in fastboot mode",
                         style = T.small,
                         textAlign = TextAlign.Center,
                         modifier = Modifier.fillMaxWidth()
@@ -119,7 +108,7 @@ fun UnlockScreen(vm: MainViewModel, onBack: () -> Unit, onNext: () -> Unit = {})
             title = { Text("Erase all data and unlock?", style = T.h2) },
             text = {
                 Text(
-                    "This wipes everything on the target phone and cannot be undone. Make sure you have a backup.",
+                    "Erases all data on the target phone.",
                     style = T.small
                 )
             },
@@ -195,7 +184,7 @@ private fun WaitingCard() {
             CircularProgressIndicator(color = C.ink)
             Text("Confirm on the target phone", style = T.h2, textAlign = TextAlign.Center)
             Text(
-                "Follow the prompt on its screen. Usually the volume keys choose and the power button confirms. Keep the cable connected.",
+                "Confirm on the target phone.",
                 style = T.small,
                 textAlign = TextAlign.Center
             )
@@ -224,7 +213,7 @@ private fun UnlockedCard() {
         Column(Modifier.fillMaxWidth().padding(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             IconBadge(I.Unlock, tint = C.ok)
             Text("Bootloader unlocked", style = T.h2)
-            Text("The target phone reports an unlocked bootloader. Next up is its boot image.", style = T.small)
+            Text("Bootloader unlocked", style = T.small)
         }
     }
 }

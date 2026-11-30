@@ -119,11 +119,6 @@ fun SuperuserScreen(onBack: (() -> Unit)? = null) {
                     Column(Modifier.fillMaxWidth().padding(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         IconBadge(I.Info, tint = C.mixed)
                         Text("Root is not available here", style = T.h2)
-                        Text(
-                            "This list works on a phone that was rooted with HermesSU and has started up " +
-                                "again. This phone did not give HermesSU root, so there is nothing to manage.",
-                            style = T.small
-                        )
                         if (s.detail != null) Text(s.detail, style = T.mono)
                     }
                 }
@@ -218,8 +213,7 @@ fun SuperuserScreen(onBack: (() -> Unit)? = null) {
             title = { Text("Give root to ${pending.title}?") },
             text = {
                 Text(
-                    "This app will be able to run any command as root on this phone, including reading " +
-                        "other apps' data and changing the system. Only continue if you trust it."
+                    "It will have full control of this phone."
                 )
             },
             confirmButton = {
@@ -246,11 +240,11 @@ private fun SetupPanel(
     if (status == MagiskSetup.Status.READY) return
     val (title, body) = when (status) {
         MagiskSetup.Status.NEEDED ->
-            "Setup is not finished" to "Other apps cannot use root until a few helper files are added. Finish setup, then restart."
+            "Setup not finished" to "Finish setup, then restart."
         MagiskSetup.Status.RESTART_NEEDED ->
-            "Restart to finish" to "The files are in place. They take effect after a restart. If you already restarted and still see this, root started in safe mode or could not add su."
+            "Restart to finish" to "Restart the phone."
         MagiskSetup.Status.UNSUPPORTED ->
-            "Setup is not offered" to "The root on this phone was not made by this build of HermesSU, so its files are left alone."
+            "Setup unavailable" to "Root was not installed by HermesSU."
         else -> "Could not check setup" to "The root service did not answer."
     }
     Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

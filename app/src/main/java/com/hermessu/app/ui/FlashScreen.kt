@@ -80,15 +80,13 @@ fun FlashScreen(vm: MainViewModel, onBack: () -> Unit, onNext: () -> Unit) {
                     val lines = listOfNotNull(
                         flash.failure,
                         if (flash.partlyWritten) {
-                            "Do not restart the phone. Keep it in fastboot and flash again, or put the stock image back."
+                            "Do not restart. Flash again or restore the stock image."
                         } else null
                     )
                     ProblemCard("Flashing did not finish", lines, flash.reply)
                 }
                 Panel {
-                    InfoLine(I.Info, "This changes the target phone. Keep its battery well charged, and do not touch the cable while writing.")
                     if (boot.target != null) {
-                        Hairline()
                         InfoRow(I.Chip, "Partition", boot.target.partition)
                     }
                 }
@@ -109,7 +107,7 @@ fun FlashScreen(vm: MainViewModel, onBack: () -> Unit, onNext: () -> Unit) {
                             Checkbox(checked = haveBackup, onCheckedChange = null)
                             Spacer(Modifier.width(14.dp))
                             Text(
-                                "I have an untouched stock image saved. It is the way back if the phone does not start.",
+                                "I have the stock image saved",
                                 style = T.small, modifier = Modifier.weight(1f)
                             )
                         }
@@ -126,7 +124,7 @@ fun FlashScreen(vm: MainViewModel, onBack: () -> Unit, onNext: () -> Unit) {
                 }
                 val hint = when {
                     !stockReady -> "Get a checked boot image first."
-                    !connected -> "Connect the target phone in fastboot mode."
+                    !connected -> "Connect in fastboot mode"
                     !patchedReady -> "Patch the image to flash a patched one."
                     else -> null
                 }
@@ -149,7 +147,7 @@ fun FlashScreen(vm: MainViewModel, onBack: () -> Unit, onNext: () -> Unit) {
                         trackColor = C.track
                     )
                     Text("${mb(vm.flashSent)} of ${mb(flash.total)} sent", style = T.small)
-                    Centered("Do not unplug the cable or close the app.")
+                    Centered("Do not unplug")
                 }
             }
 

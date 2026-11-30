@@ -112,3 +112,10 @@ Owner-এর চূড়ান্ত সিদ্ধান্ত: অ্যা�
 - **পুরোনো নামে patch করা সব ফোন আবার patch করতে হবে** (daemon এখন নতুন package ছাড়া manager মানে না)। পুরোনো নামের অ্যাপ আর HermesSU আলাদা অ্যাপ, একটার ওপর আরেকটা আপডেট হয় না।
 - GitHub repo/zip-এর নাম (`Root-Index-main`) ইচ্ছা করে ছোঁয়া হয়নি।
 - যাচাই: compile/CI-তে চলেনি। প্রথমে CI চালিয়ে দেখো।
+
+## Step 9 — লেখা কাটা: কম টেক্সট, জেনেরিক তথ্য নেই (৩০ নভেম্বর ২০২৬)
+শুধু UI-র লেখা বদলেছে। root-এর logic, data/, ViewModel ছোঁয়া হয়নি। **compile হয়নি (sandbox-এ kotlinc নেই), CI-তে দেখতে হবে।**
+- সরানো: ব্যাখ্যার প্যানেল (Before you begin, Where the image comes from, Patch/Flash/BootOnce-এর InfoLine ব্লক), Brand স্ক্রিন ও `BrandGuide` (ফোন root হবে কিনা-ধরনের জেনেরিক তথ্য), About-এর বড় লেখা (এখন শুধু version, licence, source)।
+- ছোট করা: Home-এর কার্ড (Temporary/Permanent এক লাইনের কম), সব সতর্কতা ও dialog এক লাইনে। ধ্বংসাত্মক ধাপের নিশ্চিতকরণ (unlock-এ ডাটা মোছা, flash-এ partition overwrite, Local root-এর backup শর্ত) রাখা হয়েছে, শুধু ছোট।
+- `SettingsRow` ও `ToggleRow`-এর subtitle এখন ঐচ্ছিক।
+- পরের ধাপ: SVG দিয়ে আঁকা অ্যানিমেশন, আর ডিজাইনের বাকি অংশ।

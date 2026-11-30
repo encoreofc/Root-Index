@@ -60,20 +60,14 @@ fun PatchScreen(vm: MainViewModel, onBack: () -> Unit, onNext: () -> Unit) {
                 }
                 if (hostProblem != null) ProblemCard("This phone cannot patch", listOf(hostProblem), null)
 
-                Panel {
-                    InfoLine(I.Info, "For 64-bit ARM (arm64) target phones only. Check your target phone before you continue.")
-                    Hairline()
-                    InfoLine(I.Chip, "The image is patched on this phone. Nothing is written to the target phone yet.")
-                }
-
                 Section("Target phone settings")
                 Panel {
                     Option(
-                        "Keep verified boot", "Leave on for Android 10 and newer.", patch.keepVerity
+                        "Keep verified boot", "Android 10+", patch.keepVerity
                     ) { vm.setPatchOptions(it, patch.keepForceEncrypt) }
                     Hairline()
                     Option(
-                        "Keep forced encryption", "Leave on if the target phone's data is encrypted, as most are.",
+                        "Keep forced encryption", "Encrypted phones",
                         patch.keepForceEncrypt
                     ) { vm.setPatchOptions(patch.keepVerity, it) }
                 }
@@ -86,7 +80,7 @@ fun PatchScreen(vm: MainViewModel, onBack: () -> Unit, onNext: () -> Unit) {
 
                 val hint = when {
                     !ready -> "Get a checked boot image first."
-                    !connected -> "Connect the target phone in fastboot mode to continue."
+                    !connected -> "Connect in fastboot mode"
                     else -> null
                 }
                 if (hint != null) Centered(hint)
@@ -103,7 +97,7 @@ fun PatchScreen(vm: MainViewModel, onBack: () -> Unit, onNext: () -> Unit) {
                     CircularProgressIndicator(color = C.ink)
                     Text("Patching…", style = T.h2)
                     Text(patch.line.orEmpty(), style = T.mono, textAlign = TextAlign.Center)
-                    Centered("Keep the app open and the cable connected.")
+                    Centered("Keep the cable connected")
                 }
             }
 
@@ -157,8 +151,7 @@ private fun DoneCard() {
         Column(Modifier.fillMaxWidth().padding(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             IconBadge(I.Check, tint = C.ok)
             Text("Image patched", style = T.h2)
-            Text("The target phone has not been changed yet. Flashing is the next stage.", style = T.small)
-        }
+                    }
     }
 }
 

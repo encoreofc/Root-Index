@@ -53,13 +53,11 @@ fun VerifyScreen(vm: MainViewModel, onBack: () -> Unit, onDone: () -> Unit) {
 
             Section("On the target phone")
             Panel {
-                InfoLine(I.Info, "Let it start into Android. The first start can take a few minutes. After an unlock it begins with setup again.")
+                InfoLine(I.Usb, "Turn on USB debugging and allow it")
                 Hairline()
-                InfoLine(I.Usb, "Turn on Developer options, then USB debugging. Connect the cable and allow debugging when asked.")
+                InfoLine(I.Chip, "Install HermesSU there and open it")
                 Hairline()
-                InfoLine(I.Chip, "Install HermesSU on the target phone with the button below and open it there. It is the root manager, so no other app is needed.")
-                Hairline()
-                InfoLine(I.Check, "In HermesSU on the target phone, open Settings, then Superuser. Tap Finish setup and restart. Then, on the same screen, switch on Shell: no pop-up asks for root.")
+                InfoLine(I.Check, "Superuser: Finish setup, restart, switch on Shell")
             }
 
             ManagerPanel(vm.manager)
@@ -102,11 +100,11 @@ private fun ManagerPanel(manager: ManagerState) {
 private fun ResultCard(verify: VerifyState) {
     val report = verify.report ?: return
     val (title, body) = when (report.outcome) {
-        RootCheck.Outcome.WORKING -> "Root works" to "A command ran as root on the phone."
+        RootCheck.Outcome.WORKING -> "Root works" to "Confirmed"
         RootCheck.Outcome.NOT_GRANTED ->
-            "Root is installed, but not allowed yet" to "The su command is there. In HermesSU on the target phone, open Settings, then Superuser, switch on Shell, then check again."
+            "Root not allowed yet" to "Switch on Shell in HermesSU, then check again."
         RootCheck.Outcome.NOT_FOUND ->
-            "No root found" to "The phone has no su command. If it was just flashed, restart it once, open HermesSU on it, and check again."
+            "No root found" to "Restart the phone, open HermesSU, check again."
     }
     val tint = when (report.outcome) {
         RootCheck.Outcome.WORKING -> C.ok
@@ -120,7 +118,7 @@ private fun ResultCard(verify: VerifyState) {
             Text(body, style = T.small)
             if (report.model != null) Text("Checked phone: ${report.model}", style = T.small)
             if (verify.samePhone == false) {
-                Text("This is not the phone that was connected in fastboot.", style = T.small.copy(color = C.bad))
+                Text("Different phone than the one connected.", style = T.small.copy(color = C.bad))
             }
         }
     }

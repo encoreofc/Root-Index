@@ -71,15 +71,10 @@ fun BootOnceScreen(vm: MainViewModel, onBack: () -> Unit, onNext: () -> Unit) {
                 if (once.phase == BootOncePhase.FAILED) {
                     ProblemCard("The phone did not start", listOfNotNull(once.failure), once.reply)
                 }
-                Panel {
-                    InfoLine(I.Clock, "Nothing is written. The phone starts once from the patched image, with root. A restart brings the normal system back.")
-                    Hairline()
-                    InfoLine(I.Info, "Many phones refuse this command. If this one does, use permanent root instead.")
-                }
                 PrimaryButton("Start with root", I.Bolt, enabled = connected && patchedReady) { confirming = true }
                 val hint = when {
                     !patchedReady -> "Patch the image first."
-                    !connected -> "Connect the other phone in fastboot mode."
+                    !connected -> "Connect in fastboot mode"
                     else -> null
                 }
                 if (hint != null) Centered(hint)
@@ -101,7 +96,7 @@ fun BootOnceScreen(vm: MainViewModel, onBack: () -> Unit, onNext: () -> Unit) {
                         trackColor = C.track
                     )
                     Text("${mb(vm.bootOnceSent)} of ${mb(once.total)} sent", style = T.small)
-                    Centered("Do not unplug the cable or close the app.")
+                    Centered("Do not unplug")
                 }
             }
 
@@ -110,7 +105,7 @@ fun BootOnceScreen(vm: MainViewModel, onBack: () -> Unit, onNext: () -> Unit) {
                     Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         IconBadge(I.Check, tint = C.ok)
                         Text("Started with the patched image", style = T.h2)
-                        Text(once.note ?: "The phone accepted the image and is starting. The first start can take a minute.", style = T.small)
+                        Text(once.note ?: "Starting", style = T.small)
                     }
                 }
                 PrimaryButton("Continue: verify root", I.Shield) { onNext() }
@@ -126,8 +121,7 @@ fun BootOnceScreen(vm: MainViewModel, onBack: () -> Unit, onNext: () -> Unit) {
             title = { Text("Start the phone with root?", style = T.h2) },
             text = {
                 Text(
-                    "The other phone restarts from the patched image. Nothing is written to it, so a normal restart " +
-                        "brings the old system back. Keep the cable connected until it has started.",
+                    "Nothing is written. A restart returns to normal.",
                     style = T.small
                 )
             },
