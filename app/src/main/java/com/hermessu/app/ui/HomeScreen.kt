@@ -143,7 +143,7 @@ private fun StatusHero(state: HomeViewModel.RootState, hold: RootHold?, onRechec
                 ) { Ico(I.Refresh, if (checking) C.track else C.muted, 19.dp) }
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                RootHero(state, size = 68.dp)
+                RootHero(state, boxSize = 68.dp)
                 if (state is HomeViewModel.RootState.Rooted) HoldPill(hold)
             }
         }

@@ -38,7 +38,7 @@ import com.hermessu.app.HomeViewModel
  * is never the only signal.
  */
 @Composable
-fun RootHero(state: HomeViewModel.RootState, modifier: Modifier = Modifier, size: Dp = 216.dp) {
+fun RootHero(state: HomeViewModel.RootState, modifier: Modifier = Modifier, boxSize: Dp = 216.dp) {
     val phase = when (state) {
         HomeViewModel.RootState.Checking -> 0
         is HomeViewModel.RootState.Rooted -> 1
@@ -89,7 +89,7 @@ fun RootHero(state: HomeViewModel.RootState, modifier: Modifier = Modifier, size
         label = "hero-spin-angle"
     )
 
-    Canvas(modifier.size(size)) {
+    Canvas(modifier.size(boxSize)) {
         val s = size.height / 200f
         val left = (size.width - 200f * s) / 2f
         withTransform({
