@@ -367,8 +367,31 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             else -> WizardStep.DEVICE
         }
 
+    /**
+     * Why an app update must wait right now, or null. An install restarts the app, which must never
+     * happen in the middle of a write to the phone or while waiting for its unlock prompt.
+     */
+    private val busyProbe: () -> String? = {
+        when {
+            unlock.phase == UnlockPhase.WAITING || unlock.phase == UnlockPhase.AWAITING -> "the bootloader unlock"
+            bootImage.phase == BootPhase.WORKING -> "reading the boot image"
+            patch.phase == PatchPhase.WORKING -> "patching the boot image"
+            flash.phase == FlashPhase.WORKING -> "flashing"
+            vbmeta.phase == VbmetaPhase.WORKING -> "writing vbmeta"
+            bootOnce.phase == BootOncePhase.WORKING -> "the temporary boot"
+            verify.phase == VerifyPhase.WORKING -> "the root check"
+            manager.working -> "installing the manager"
+            local.phase == LocalPhase.BACKING_UP ||
+                local.phase == LocalPhase.PATCHING ||
+                local.phase == LocalPhase.FLASHING -> "rooting this phone"
+            restore.phase == RestorePhase.WORKING -> "restoring the stock image"
+            else -> null
+        }
+    }
+
     init {
         attachReceiver = usb.registerAttachDetach { scan() }
+        AppBusy.register(busyProbe)
         scan()
     }
 
@@ -1809,6 +1832,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     override fun onCleared() {
         super.onCleared()
+        AppBusy.unregister(busyProbe)
         disconnectClient()
         attachReceiver?.let { usb.unregister(it) }
     }
