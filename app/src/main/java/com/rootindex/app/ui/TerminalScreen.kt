@@ -118,17 +118,20 @@ fun TerminalScreen(term: TerminalViewModel, vm: MainViewModel) {
                 .clip(RoundedCornerShape(14.dp))
                 .background(C.termBg)
         ) {
-            SelectionContainer(Modifier.weight(1f)) {
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
-                            focus.requestFocus()
-                        },
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
-                ) {
-                    items(count = lines.size) { index -> TermLine(lines[index]) }
+            // The Box owns the weight, so the prompt row below always keeps its own height.
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                SelectionContainer {
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
+                                focus.requestFocus()
+                            },
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
+                    ) {
+                        items(count = lines.size) { index -> TermLine(lines[index]) }
+                    }
                 }
             }
             PromptRow(term, focus, onRun = { run() })
