@@ -18,7 +18,7 @@ android {
         // CI sets HERMESSU_VERSION_CODE (it grows with every build) so each update is newer than the last.
         // A local build without it keeps 2, which no CI build will ever be lower than.
         versionCode = System.getenv("HERMESSU_VERSION_CODE")?.toIntOrNull() ?: 2
-        versionName = "0.2.0"
+        versionName = "0.2.1"
         // Where the app looks for updates: the update.json of the latest GitHub release of this repo.
         // CI fills GITHUB_REPOSITORY ("owner/name"); without it the in-app updater stays off.
         val repo = System.getenv("GITHUB_REPOSITORY").orEmpty()

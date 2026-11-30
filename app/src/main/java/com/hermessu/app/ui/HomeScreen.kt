@@ -72,6 +72,15 @@ fun HomeScreen(
 
         UpdateCard(compact = true)
 
+        // TEMPORARY, only to see a self-update arrive: this card exists only in the newer build. Remove after testing.
+        Panel(tint = C.ok) {
+            Text(
+                "Working. Update test, version ${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE}).",
+                style = T.body,
+                modifier = Modifier.padding(14.dp)
+            )
+        }
+
         StatusHero(home.root, home.hold, onRecheck = { home.checkRoot() })
         DeviceSheet(home.device)
 
