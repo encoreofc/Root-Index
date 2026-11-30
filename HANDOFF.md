@@ -165,3 +165,11 @@ Owner-এর চূড়ান্ত সিদ্ধান্ত: অ্যা�
 - **`BootState`:** public `BootImageKind { PATCHED, STOCK, UNKNOWN }`, `classify(context, file)`, `inspectLive(context)`। প্রতিবার আলাদা scratch folder (Home আর Restore একসাথে চালালে ধাক্কা লাগে না)।
 - **hsud সরানো:** `cpp/hsud.c`, `BuildHsudTask`, NDK 27.2.12479018 ধাপ, `ndkVersion`, `libhsud.so` চেক, আর CI-র "Check hsud inside the APK" মুছে গেছে। Magisk-এর নিজের NDK (`build-custom-magisk.sh`) আলাদা, ছোঁয়া হয়নি।
 - **এখনো অযাচাইকৃত:** পুরো Kotlin compile; `su` দিয়ে `dd`-এ তৈরি root-মালিকানার `.new` ফাইল `Files.move` করা SELinux-এ চলে কিনা (না চললে copy+delete-এ নামে); আসল ফোনে restore, reboot আর reboot-এর পর boot।
+
+## Step 15 — Terminal-এ তৈরি কমান্ডের সারি, Vivo কমান্ড (৩০ নভেম্বর ২০২৬)
+**compile হয়নি (sandbox-এ kotlinc নেই), আসল ফোনে চলেনি। CI-তে প্রথম compile।** root-এর logic ছোঁয়া হয়নি।
+- `data/terminal/QuickCommands.kt` (নতুন): প্রতি মোডের জন্য গ্রুপ (Info, Slot, Reboot, Lock, Vivo, Root)। শুধু সেই কমান্ডই আছে যা এই terminal সত্যিই পাঠাতে পারে (flash/boot/fetch অস্বীকার করা হয়; ADB মোডে `adb` লেখা লাগে না, কারণ শেল কমান্ড)।
+- `ui/TerminalScreen.kt`: prompt-এর নিচে `QuickBar` (গ্রুপ pill + কমান্ড chip + এক লাইনের নোট)। chip চাপলে শুধু prompt-এ বসে (`TerminalViewModel.fill`), Send চাপলে তবেই চলে।
+- `TerminalRules.kt`: `bbk`/`vivo_bsp` lock-unlock আর `set_active`-এর জন্য নিশ্চিতকরণ dialog যোগ হয়েছে (আগে `oem` ছাড়া ধরা পড়ত না)।
+- **Vivo fastboot:** `bbk unlock_vivo` (পুরোনো), `bbk vivo_bsp unlock_vivo` (নতুন), `vivo_bsp unlock_vivo`, `bbk lock_vivo`, `vivo_bsp lock_vivo`। উৎস: কয়েকটা গাইড সাইট আর ফোরাম, Vivo-র অফিশিয়াল নথি নয়। **অযাচাইকৃত:** তারে ঠিক কোন লেখা (`bbk unlock_vivo` নাকি অন্য রূপ) যায়, আর কোন মডেলে চলে। ২০২৬-এর নতুন Vivo ফোনে এগুলো প্রত্যাখ্যানের রিপোর্ট আছে।
+- **Vivo prop (ADB/Shell):** `ro.vivo.os.name`, `ro.vivo.os.version`, `ro.vivo.product.platform`। খালি এলে ফোনে নেই।

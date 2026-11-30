@@ -98,6 +98,11 @@ class TerminalViewModel(app: Application) : AndroidViewModel(app) {
         input = TextFieldValue(next, TextRange(start + text.length))
     }
 
+    /** Puts a ready-made command in the prompt, cursor at the end, without running it. */
+    fun fill(text: String) {
+        setInput(text)
+    }
+
     fun historyUp() {
         if (history.isEmpty()) return
         historyPos = (historyPos - 1).coerceAtLeast(0)
@@ -272,7 +277,7 @@ class TerminalViewModel(app: Application) : AndroidViewModel(app) {
                 "Try: getprop ro.build.version.release    dumpsys battery    pm list packages"
             )
         }
-        addAll(m, intro.map { Line(Kind.INFO, it) } + Line(Kind.INFO, "Type help for more."))
+        addAll(m, intro.map { Line(Kind.INFO, it) } + Line(Kind.INFO, "Tap a command below to put it in the prompt, then press Send. Type help for more."))
     }
 
     private fun help() {

@@ -73,6 +73,10 @@ object Danger {
                 wire.startsWith("flashing unlock") -> "Unlocking the bootloader erases all data on the phone."
                 wire.startsWith("oem") && Regex("lock|unlock|wipe|erase|format").containsMatchIn(wire) ->
                     "This vendor command can erase data or change the lock state."
+                (wire.startsWith("bbk") || wire.startsWith("vivo_bsp")) && wire.contains("lock") ->
+                    "This Vivo command changes the lock state. Unlocking erases all data; locking a modified phone can stop it from starting."
+                wire.startsWith("set_active") ->
+                    "Switching the active slot can leave the phone unable to start if the other slot has no working system."
                 else -> null
             }
         }

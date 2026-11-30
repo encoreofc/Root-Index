@@ -62,6 +62,7 @@ import com.hermessu.app.MainViewModel
 import com.hermessu.app.TerminalViewModel
 import com.hermessu.app.TerminalViewModel.Mode
 import com.hermessu.app.data.terminal.Danger
+import com.hermessu.app.data.terminal.QuickCommands
 
 private val Mono = FontFamily.Monospace
 
@@ -136,6 +137,8 @@ fun TerminalScreen(term: TerminalViewModel, vm: MainViewModel) {
             }
             PromptRow(term, focus, onRun = { run() })
         }
+
+        QuickBar(term, mode)
 
         Row(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 8.dp),
@@ -230,6 +233,71 @@ private fun TermLine(line: TerminalViewModel.Line) {
         TerminalViewModel.Kind.OUT -> Text(line.text, style = base)
         TerminalViewModel.Kind.ERR -> Text(line.text, style = base.copy(color = C.termRed))
         TerminalViewModel.Kind.INFO -> Text(line.text, style = base.copy(color = C.termDim))
+    }
+}
+
+/**
+ * Ready-made commands for the current session: a row of groups (Info, Reboot, Vivo, ...) and under it the
+ * commands of the chosen group. A tap fills the prompt; Send runs it.
+ */
+@Composable
+private fun QuickBar(term: TerminalViewModel, mode: Mode) {
+    val groups = QuickCommands.groups(mode)
+    var picked by remember(mode) { mutableStateOf(0) }
+    val group = groups[picked.coerceIn(0, groups.lastIndex)]
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            groups.forEachIndexed { i, g ->
+                GroupPill(g.label, selected = g === group) { picked = i }
+            }
+        }
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            group.commands.forEach { command -> CommandChip(command) { term.fill(command) } }
+        }
+        group.note?.let { Text(it, style = T.small.copy(fontSize = 13.sp, lineHeight = 18.sp)) }
+    }
+}
+
+@Composable
+private fun GroupPill(label: String, selected: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .softClick(role = Role.Button, pressedScale = 0.96f, onClick = onClick)
+            .heightIn(min = 36.dp)
+            .clip(RoundedCornerShape(18.dp))
+            .background(if (selected) C.ink else C.termBg)
+            .padding(horizontal = 14.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            label,
+            style = TextStyle(
+                fontSize = 14.sp,
+                color = if (selected) C.termText else C.termDim,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
+            )
+        )
+    }
+}
+
+@Composable
+private fun CommandChip(command: String, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .softClick(onClickLabel = "Put in the prompt", role = Role.Button, pressedScale = 0.96f, onClick = onClick)
+            .heightIn(min = 40.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(C.termBg)
+            .padding(horizontal = 12.dp),
+        contentAlignment = Alignment.CenterStart
+    ) {
+        Text(command, style = TextStyle(fontFamily = Mono, fontSize = 13.sp, color = C.termText), maxLines = 1)
     }
 }
 
