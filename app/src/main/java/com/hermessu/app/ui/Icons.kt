@@ -30,12 +30,15 @@ object I {
     val Question by lazy { icon("question", "M8.5 9 C8.5 7 10 5.5 12 5.5 C14 5.5 15.5 7 15.5 9 C15.5 11.5 12 11.5 12 14.5 M12 18.5 L12 18.6", 2.8f) }
     private const val HOME = "M3 11 L12 3.5 L21 11 M5.5 9.5 V20 H9.5 V14 H14.5 V20 H18.5 V9.5"
     private const val SHIELD = "M12 3 L19 6 V11.5 C19 16 16 19.5 12 21 C8 19.5 5 16 5 11.5 V6 Z M9 12 L11.2 14.2 L15 10"
+    private const val PUZZLE = "M4 8 H9 V6.5 A1.8 1.8 0 1 1 12.6 6.5 V8 H17 V12 H18.5 A1.8 1.8 0 1 1 18.5 15.6 H17 V20 H4 Z"
     private const val GEAR = "M10.34 4.79 L 10.50 2.52 L 13.50 2.52 L 13.66 4.79 A 7.4 7.4 0 0 1 15.92 5.72 L 17.64 4.23 L 19.77 6.36 L 18.28 8.08 A 7.4 7.4 0 0 1 19.21 10.34 L 21.48 10.50 L 21.48 13.50 L 19.21 13.66 A 7.4 7.4 0 0 1 18.28 15.92 L 19.77 17.64 L 17.64 19.77 L 15.92 18.28 A 7.4 7.4 0 0 1 13.66 19.21 L 13.50 21.48 L 10.50 21.48 L 10.34 19.21 A 7.4 7.4 0 0 1 8.08 18.28 L 6.36 19.77 L 4.23 17.64 L 5.72 15.92 A 7.4 7.4 0 0 1 4.79 13.66 L 2.52 13.50 L 2.52 10.50 L 4.79 10.34 A 7.4 7.4 0 0 1 5.72 8.08 L 4.23 6.36 L 6.36 4.23 L 8.08 5.72 A 7.4 7.4 0 0 1 10.34 4.79 Z M 15 12 A 3 3 0 1 1 14.99 12 Z"
 
     val Home by lazy { icon("home", HOME) }
     val HomeOn by lazy { icon("home_on", HOME, 2.4f) }
     val Settings by lazy { icon("settings", GEAR) }
     val SettingsOn by lazy { icon("settings_on", GEAR, 2.4f) }
+    val Puzzle by lazy { icon("puzzle", PUZZLE) }
+    val PuzzleOn by lazy { icon("puzzle_on", PUZZLE, 2.4f) }
     val Search by lazy { icon("search", "M10.5 4 A6.5 6.5 0 1 1 10.49 4 Z M15.5 15.5 L20 20") }
     val People by lazy { icon("people", "M9 4.5 A3.5 3.5 0 1 1 8.99 4.5 Z M2.5 20 C2.5 15.5 5.5 14 9 14 C12.5 14 15.5 15.5 15.5 20 M16 5 C18 5.3 19 6.8 19 8.5 C19 10.2 18 11.5 16 11.8 M17.5 14.5 C20 15.2 21.5 17 21.5 20") }
     val Usb by lazy { icon("usb", "M12 21 V4 M9 6.5 L12 3.5 L15 6.5 M12 16 L7 12.5 V9.5 M12 13.5 L17 10.5 V8.5 M10 21 H14") }

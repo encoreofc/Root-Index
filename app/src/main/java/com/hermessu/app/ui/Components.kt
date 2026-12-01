@@ -630,7 +630,7 @@ fun SearchField(value: String, onValueChange: (String) -> Unit, placeholder: Str
 
 // ───────────────────────────── bottom tabs ─────────────────────────────
 
-enum class RootTab { HOME, SUPERUSER, TERMINAL, SETTINGS }
+enum class RootTab { HOME, SUPERUSER, MODULES, TERMINAL, SETTINGS }
 
 /*
  * The floating pill tab bar below is a port of the Material bottom bar of SukiSU Nova
@@ -659,7 +659,7 @@ fun BottomNav(current: RootTab, onSelect: (RootTab) -> Unit) {
                     WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom
                 )
             )
-            .padding(horizontal = 24.dp, vertical = 12.dp),
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         contentAlignment = Alignment.Center
     ) {
         Surface(
@@ -672,13 +672,14 @@ fun BottomNav(current: RootTab, onSelect: (RootTab) -> Unit) {
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(64.dp)
-                    .padding(horizontal = 8.dp)
+                    .padding(horizontal = 6.dp)
                     .selectableGroup(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 FloatingNavItem(I.Home, I.HomeOn, "Home", current == RootTab.HOME) { pick(RootTab.HOME) }
                 FloatingNavItem(I.Shield, I.ShieldOn, "Superuser", current == RootTab.SUPERUSER) { pick(RootTab.SUPERUSER) }
+                FloatingNavItem(I.Puzzle, I.PuzzleOn, "Modules", current == RootTab.MODULES) { pick(RootTab.MODULES) }
                 FloatingNavItem(I.Terminal, I.TerminalOn, "Terminal", current == RootTab.TERMINAL) { pick(RootTab.TERMINAL) }
                 FloatingNavItem(I.Settings, I.SettingsOn, "Settings", current == RootTab.SETTINGS) { pick(RootTab.SETTINGS) }
             }
@@ -709,7 +710,7 @@ private fun FloatingNavItem(
             .background(containerColor)
             .selectable(selected = selected, onClick = onClick, role = Role.Tab)
             .animateContentSize()
-            .padding(horizontal = if (selected) 16.dp else 12.dp),
+            .padding(horizontal = if (selected) 14.dp else 10.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -722,8 +723,8 @@ private fun FloatingNavItem(
             Text(
                 label,
                 style = TextStyle(
-                    fontSize = 14.sp,
-                    lineHeight = 20.sp,
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp,
                     fontWeight = FontWeight.Bold,
                     letterSpacing = 0.1.sp,
                     color = contentColor

@@ -42,6 +42,7 @@ import com.hermessu.app.ui.LocalRootScreen
 import com.hermessu.app.ui.LocalTempMode
 import com.hermessu.app.ui.PatchScreen
 import com.hermessu.app.ui.RestoreScreen
+import com.hermessu.app.ui.ModulesScreen
 import com.hermessu.app.ui.RootTab
 import com.hermessu.app.ui.RootTheme
 import com.hermessu.app.ui.SettingsScreen
@@ -52,7 +53,7 @@ import com.hermessu.app.ui.VerifyScreen
 import com.hermessu.app.ui.appBackground
 
 /**
- * TABS is the four-tab home (Home / Superuser / Terminal / Settings, tab bar visible). Everything else is a
+ * TABS is the five-tab home (Home / Superuser / Modules / Terminal / Settings, tab bar visible). Everything else is a
  * full-screen step reached from one of the tabs, with its own back control and no tab bar.
  *
  * CABLE is the first stage of both flows. Temporary root ends in BOOT_ONCE, permanent root in FLASH.
@@ -153,6 +154,7 @@ class MainActivity : ComponentActivity() {
                                         onRestore = { page = Page.RESTORE }
                                     )
                                     RootTab.SUPERUSER -> SuperuserScreen()
+                                    RootTab.MODULES -> ModulesScreen()
                                     RootTab.TERMINAL -> TerminalScreen(term, vm)
                                     RootTab.SETTINGS -> SettingsScreen(onAbout = { page = Page.ABOUT })
                                 }

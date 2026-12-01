@@ -173,3 +173,11 @@ Owner-এর চূড়ান্ত সিদ্ধান্ত: অ্যা�
 - `TerminalRules.kt`: `bbk`/`vivo_bsp` lock-unlock আর `set_active`-এর জন্য নিশ্চিতকরণ dialog যোগ হয়েছে (আগে `oem` ছাড়া ধরা পড়ত না)।
 - **Vivo fastboot:** `bbk unlock_vivo` (পুরোনো), `bbk vivo_bsp unlock_vivo` (নতুন), `vivo_bsp unlock_vivo`, `bbk lock_vivo`, `vivo_bsp lock_vivo`। উৎস: কয়েকটা গাইড সাইট আর ফোরাম, Vivo-র অফিশিয়াল নথি নয়। **অযাচাইকৃত:** তারে ঠিক কোন লেখা (`bbk unlock_vivo` নাকি অন্য রূপ) যায়, আর কোন মডেলে চলে। ২০২৬-এর নতুন Vivo ফোনে এগুলো প্রত্যাখ্যানের রিপোর্ট আছে।
 - **Vivo prop (ADB/Shell):** `ro.vivo.os.name`, `ro.vivo.os.version`, `ro.vivo.product.platform`। খালি এলে ফোনে নেই।
+
+## Step 16 — ফ্লোটিং ট্যাব বার (SukiSU Nova-র মতো) আর Modules ট্যাব (১ ডিসেম্বর ২০২৬)
+**compile হয়নি (sandbox-এ kotlinc নেই), আসল ফোনে চলেনি। CI-তে প্রথম compile।**
+- `ui/Components.kt`: `BottomNav` এখন ফ্লোটিং ক্যাপসুল (SukiSU Nova `BottomBarMaterial.kt`-এর `FloatingNavItem`-এর মতো লেআউট ও অ্যানিমেশন, নিজের রঙ `C.pill`/`C.ink`)। ক্রেডিট `NOTICE.md`-তে। ৫ ট্যাব: Home / Superuser / Modules / Terminal / Settings। ৫ ট্যাব ৩৬০dp ফোনে ধরাতে padding আর লেবেল (১৩sp) ছোট করা, **৩২০dp-র ছোট স্ক্রিনে চাপা পড়তে পারে, যাচাই হয়নি**।
+- `data/su/MagiskModules.kt` (নতুন): `/data/adb/modules/<id>/` পড়ে (`module.prop` + `disable`/`remove`/`update` marker), on/off = `disable` বানানো/মোছা, remove = `remove` marker (আবার চাপলে undo), install = `magisk --install-module ZIP`। module id শুধু `[A-Za-z0-9_][A-Za-z0-9._-]*` হলে শেলে যায়। `magisk --install-module` কমান্ডটা সার্চে মিলেছে (Magisk-এর CLI)। list-এর শেল স্ক্রিপ্ট নকল ফোল্ডারে চালিয়ে আউটপুট মেলানো হয়েছে।
+- `ui/ModulesScreen.kt` (নতুন): তালিকা, switch, Remove/Undo, "Install from storage" (ফাইল বেছে, confirm dialog, জিপ cache-এ `module-install.zip` নামে কপি করে ইন্সটল, শেষে মুছে দেয়, লগ দেখায়), বদলালে "Restart to apply" + Restart বাটন। root না থাকলে Superuser-এর মতোই "Root is not available here"।
+- `ui/Icons.kt`: `Puzzle`/`PuzzleOn`। `MainActivity.kt`: `RootTab.MODULES`।
+- **অযাচাইকৃত:** (১) `magisk --install-module` এই বিশেষ patched daemon-এ আসল ফোনে চলে কিনা, (২) নতুন ইন্সটল হওয়া module Magisk-এর `update` marker দিয়ে `/data/adb/modules`-এ দেখা যায় কিনা (না দেখা গেলে `modules_update` পড়তে হবে), (৩) module-এর নিজের বাড়তি ফিচার (WebUI, action) নেই, (৪) পুরো Kotlin compile।
