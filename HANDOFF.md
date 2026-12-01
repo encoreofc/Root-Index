@@ -25,6 +25,15 @@
 - `MainViewModel.kt` ১৪৯৭ → প্রায় ১০০০ লাইন।
 - **পরের ধাপ:** Terminal-এর `terminalFastboot`/`terminalAdb` আর cable flow (Unlock/BootImage/Patch/Flash/vbmeta/BootOnce/Verify) আরও ছোট ভাগে; তারপর চেপে যাওয়া `catch`।
 
+## Step 19 — MainViewModel ভাঙা, পর্ব ২: `TargetAdb` (১ ডিসেম্বর ২০২৬)
+**kotlinc/gradle ছিল না: compile হয়নি, CI-তে প্রথম যাচাই। Step 17 ও 18-এর CI ফলও আগে দেখতে হবে।**
+- boot হওয়া target ফোনের সাথে USB debugging-এর সব কাজ নতুন `TargetAdb.kt`-এ হুবহু সরানো হয়েছে: root check (`verifyRoot`, `runRootCheck`), HermesSU ইনস্টল (`installManager`, `runInstall`), শেয়ার করা `withAdb`, আর Terminal-এর `terminalAdb`। যান্ত্রিক বদল শুধু: `viewModelScope`→`scope`, `getApplication<Application>()`→`app`, `lastSerial`→`expectedSerial()`, `flash.phase == WORKING`→`flashing()`, `consoleBlocked()`→`commandsBlocked()` (যাচাই করা: সরানো অংশ আগেরটার সাথে এই বদল ছাড়া একই)।
+- `MainViewModel` এখন পাতলা forward রাখে: `verify`, `manager` (getter), `verifyRoot()`, `installManager()`, `terminalAdb()`। **কোনো স্ক্রিন বদলায়নি** (`VerifyScreen`, `TerminalScreen` আগের মতো `vm.verify` ইত্যাদি ডাকে)।
+- অন্য flow-এ `verify = VerifyState()` লেখা ৪ জায়গা আর `manager = ManagerState()` ১ জায়গা এখন `targetAdb.resetVerify()` / `resetManager()` (ঠিক একই কাজ)।
+- `PRODUCT_NAME` regex VM-এর companion থেকে `TargetAdb`-এর companion-এ গেছে (VM-এ আর কোথাও লাগত না)।
+- `MainViewModel.kt` এখন প্রায় ৮৪০ লাইন (শুরুতে ১৮৩৯)।
+- **পরের ধাপ:** Terminal-এর fastboot দিক (`terminalFastboot`, `consoleBlocked`), তারপর cable flow (Unlock / BootImage / Patch / Flash / vbmeta / BootOnce) ছোট ভাগে; তারপর চেপে যাওয়া `catch`।
+
 ## প্রজেক্ট কী
 Android app `com.hermessu.app` (GPL-3.0)। কাজ: ফোন root করা — cable দিয়ে অন্য ফোন থেকে (unlock + boot image patch + flash), অথবা same ফোনে "Local Root" (আগে থেকে temp root/KernelSU/Magisk থাকলে)।
 
