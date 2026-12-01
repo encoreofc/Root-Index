@@ -2,6 +2,20 @@
 
 নতুন Claude চ্যাটে কাজ চালানোর জন্য। এই ফাইল + পুরো প্রজেক্ট zip একসাথে দিলে context পাওয়া যাবে। Owner বাংলায় কথা বলে, টেকনিক্যালি intermediate — সহজ বাংলায়, ছোট ধাপে, বড় assumption ছাড়া। Owner Termux দিয়ে নিজে push করে (repo private, session-এ push access নেই)।
 
+## বর্তমান অবস্থা (১ ডিসেম্বর ২০২৬) — আগে এটা পড়ো
+- **Owner নিশ্চিত করেছে:** GitHub Actions-এর সব run সবুজ, সর্বশেষ APK নামানো আছে। তাই নিচের পুরোনো ধাপগুলোতে লেখা "compile হয়নি / CI-তে প্রথম compile" এখন **পুরোনো তথ্য**: কোড compile হয়। (এই sandbox-এ এখনো kotlinc/gradle নেই, তাই Claude নিজে compile করে দেখতে পারে না; যাচাই CI-র।)
+- **এখনো বাকি:** আসল ফোনে পুরো flow (unlock → patch → flash → verify) চালানো। Owner শিগগিরই spare ফোনে করবে। ফোন test না হওয়া পর্যন্ত নতুন ফিচার নয়, শুধু কোড পরিণত করা।
+- **Owner-এর সিদ্ধান্ত:** আপাতত "add" নয়, "পরিণত" (refactor/মান বাড়ানো)। নিয়ম: **কোড শুধু সরবে, আচরণ বদলাবে না**, কারণ ফোনে test করার উপায় এখন নেই।
+
+## Step 17 — পরিণত করার প্রথম ধাপ (১ ডিসেম্বর ২০২৬)
+**kotlinc/gradle ছিল না: Kotlin কিছুই compile বা চালানো হয়নি। CI (Build APK + নতুন Unit tests) প্রথম যাচাই।**
+- **মরা Console কোড মোছা:** `MainViewModel`-এর `runConsole`, `runFastbootCommand`, `runAdbCommand`, `adbResult`, `finished`, `ConsoleState`, `console` ভেরিয়েবল আর `data/console/ConsoleCommand.kt` সরানো হয়েছে। `console.running != null` শর্তগুলো সবসময় false ছিল (কেউ `console` বদলাত না), তাই আচরণ একই। **`consoleBlocked()` রাখা হয়েছে**, কারণ Terminal (`terminalFastboot`/`terminalAdb`) আর `installManager` এটা ব্যবহার করে। একটা লেখা বদলেছে: "The Console log has…" → "Type log in Terminal to see the phone's reply."
+- **state ক্লাস আলাদা ফাইলে:** `MainViewModel.kt`-এর শুরুর enum/data class (ConnectStatus থেকে RestoreState পর্যন্ত ২৬টা) হুবহু `UiModels.kt`-এ সরানো হয়েছে (একই package, তাই কোথাও নতুন import লাগে না)। `MainViewModel.kt` ১৮৩৯ → ১৪৯৭ লাইন। `UiModels.kt`-এ VM-এর সব import কপি করা, কিছু অব্যবহৃত থাকতে পারে (শুধু warning, build ফেল নয়)।
+- **Unit test (ফোন লাগে না):** `app/src/test/...` — `VbmetaImageTest` (flags bit, বাকি বাইট অপরিবর্তিত, hash, প্রত্যাখ্যান), `TerminalRulesTest` (`FastbootLine`, `Danger`), `SuPoliciesParseTest`, `BootImageCheckTest` (header v2/v4, Android/patch level, boot বনাম init_boot, partition সাইজ)। `app/build.gradle.kts`-এ `testImplementation("junit:junit:4.13.2")`।
+- **CI:** নতুন আলাদা workflow `.github/workflows/tests.yml` (`gradle :app:testDebugUnitTest`)। ইচ্ছা করে `build.yml`-এর বাইরে: test লাল হলেও APK/release আটকায় না।
+- **যাচাই যা হয়েছে:** test-এর আশা Python-এ নকল করে মেলানো হয়েছে (Danger regex, os_version/patch level বিট হিসাব)। **Kotlin test নিজে একবারও চলেনি।** প্রথম `Unit tests` run লাল হলে আগে test-এর ভুল সন্দেহ করো (কোডের নয়): artifact `unit-test-report` দেখো।
+- **পরের ধাপ (ক্রম):** (১) Unit tests সবুজ করা। (২) বাকি `MainViewModel` ভাঙা, একবারে এক flow (Unlock → Patch/Flash → Local root/Restore), প্রতিটার পর CI। (৩) চেপে যাওয়া `catch` (প্রায় ২৪টা জায়গা) `DebugLog`-এ লেখা। (৪) চারটা `SharedPreferences` এক Settings ক্লাসে। (৫) সব `Text("...")` `strings.xml`-এ, তারপর বাংলা। (৬) `ktlint`/`detekt`।
+
 ## প্রজেক্ট কী
 Android app `com.hermessu.app` (GPL-3.0)। কাজ: ফোন root করা — cable দিয়ে অন্য ফোন থেকে (unlock + boot image patch + flash), অথবা same ফোনে "Local Root" (আগে থেকে temp root/KernelSU/Magisk থাকলে)।
 
@@ -65,7 +79,7 @@ root-এর মূল logic (data/su, data/patch, Flasher, daemon) ছোঁয�
 - **SVG দৃশ্য:** `ui/Art.kt`, প্রতি ধাপের জন্য path-data দিয়ে আঁকা ছবি (240x140)। `StepIndicator` এখন ছবি + ধাপের pill দেখায়, তাই পুরোনো স্ক্রিনগুলো কোড না বদলেই নতুন চেহারা পেয়েছে।
 - **Home (`ui/HomeScreen.kt`, `HomeViewModel.kt`):** এই ফোনের তথ্য (`data/device/HostDevice.kt`, root ছাড়া) + root আছে কিনা (`RootProbe.kt`: `su -c id` uid=0 হলে তবেই Rooted; Magisk/KernelSU/APatch চেনে)। নিচে শুধু দুটো কার্ড: Temporary, Permanent। ধাপ নেই; চাপলে ফ্লো খোলে। Permanent চাপলে sheet: "Another phone" (cable) বা "This phone" (LocalRoot)।
 - **Temporary root:** নতুন `data/flash/BootOnce.kt`: patched image upload করে fastboot `boot` কমান্ড, কিছু লেখে না। শুধু `boot` partition-এ চলে; `init_boot`-ওয়ালা ফোনে ConnectScreen আগেই জানিয়ে Permanent-এ পাঠায়। অনেক ফোন `fastboot boot` বন্ধ রাখে। **আসল ফোনে চলেনি।** ViewModel-এ `mode`, `bootOnce`, `startBootOnce()`; স্ক্রিন `BootOnceScreen.kt`।
-- **Terminal (ট্যাব):** `TerminalViewModel.kt`, `data/terminal/*`, `ui/TerminalScreen.kt`। চার মোড: Shell, Root (persistent `sh`, cd/ভেরিয়েবল থাকে, Ctrl-C = `pkill -P`), Fastboot (cable, `getvar all` ইত্যাদি), ADB (cable)। history (সংরক্ষিত), key bar, `help/clear/history/log`। PTY নেই, তাই vi/top চলে না। বিপজ্জনক কমান্ডে (erase, flashing lock, rm -rf /system, dd of=/dev/…) নিশ্চিতকরণ। পুরোনো Console স্ক্রিন সরানো হয়েছে (`ConsoleCommand`/VM-এর `runConsole` পড়ে আছে, ব্যবহার নেই)।
+- **Terminal (ট্যাব):** `TerminalViewModel.kt`, `data/terminal/*`, `ui/TerminalScreen.kt`। চার মোড: Shell, Root (persistent `sh`, cd/ভেরিয়েবল থাকে, Ctrl-C = `pkill -P`), Fastboot (cable, `getvar all` ইত্যাদি), ADB (cable)। history (সংরক্ষিত), key bar, `help/clear/history/log`। PTY নেই, তাই vi/top চলে না। বিপজ্জনক কমান্ডে (erase, flashing lock, rm -rf /system, dd of=/dev/…) নিশ্চিতকরণ। পুরোনো Console স্ক্রিন সরানো হয়েছে (তার মরা কোড Step 17-এ মোছা হয়েছে)।
 - **MainActivity:** edge-to-edge, 4 ট্যাব (Home/Superuser/Terminal/Settings), কীবোর্ড খোলা থাকলে Terminal-এ tab bar লুকায়।
 - **জানা ঝুঁকি / পরের কাজ:** (১) compile error থাকতে পারে, বিশেষ করে `KeyboardOptions(autoCorrectEnabled=…)` ও `ModalBottomSheet`। (২) Unlock/BootImage/Patch/Flash/Verify স্ক্রিনে বাটন এখনো স্ক্রল-এর ভেতরে, নিচে আটকানো নয়। (৩) UI শুধু ইংরেজি; strings.xml-এ সরানো বাকি। (৪) Home খুললে একবার `su` ডাকে; অন্য manager prompt দিতে পারে।
 

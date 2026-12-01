@@ -15,7 +15,6 @@ import com.hermessu.app.data.adb.InstallResult
 import com.hermessu.app.data.adb.RootCheck
 import com.hermessu.app.data.boot.BootImageCheck
 import com.hermessu.app.data.boot.VbmetaImage
-import com.hermessu.app.data.console.ConsoleCommand
 import com.hermessu.app.data.device.BootImageKind
 import com.hermessu.app.data.device.BootState
 import com.hermessu.app.data.log.DebugLog
@@ -36,258 +35,6 @@ import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import kotlin.coroutines.resume
-
-enum class ConnectStatus { WAITING_FOR_CABLE, NEEDS_PERMISSION, CONNECTING, CONNECTED, ERROR }
-
-data class DeviceInfo(
-    val product: String? = null,
-    val serial: String? = null,
-    val bootloaderVersion: String? = null,
-    val secure: String? = null,
-    val unlocked: String? = null
-) {
-    /**
-     * Bootloader lock state. `unlocked` is the standard fastboot variable; a few bootloaders only
-     * expose `secure`, so that is the fallback. Null means the device answered neither.
-     */
-    val isUnlocked: Boolean?
-        get() = when {
-            unlocked == "yes" -> true
-            unlocked == "no" -> false
-            secure == "yes" -> false
-            secure == "no" -> true
-            else -> null
-        }
-}
-
-data class UiState(
-    val status: ConnectStatus = ConnectStatus.WAITING_FOR_CABLE,
-    val device: DeviceInfo? = null,
-    val error: String? = null
-)
-
-/**
- * IDLE      nothing started yet
- * WAITING   unlock command sent; the phone is showing its own confirmation prompt
- * AWAITING  command accepted or the phone restarted; the new lock state is checked on reconnect
- * UNLOCKED  the phone itself reports an unlocked bootloader
- * FAILED    the phone refused or never answered
- */
-enum class UnlockPhase { IDLE, WAITING, AWAITING, UNLOCKED, FAILED }
-
-data class UnlockState(
-    val phase: UnlockPhase = UnlockPhase.IDLE,
-    /** Whether the phone says OEM unlocking is switched on; null when it did not say. */
-    val oemUnlock: Boolean? = null,
-    /** Human reason for a failure. */
-    val failure: String? = null,
-    /** The phone's own words, shown under the reason so a failure can be diagnosed. */
-    val reply: String? = null,
-    /** Extra line shown while waiting for the phone to come back. */
-    val note: String? = null
-)
-
-/**
- * IDLE    nothing chosen yet (or the phone declined to hand its image over, see [BootImageState.notice])
- * WORKING reading from the phone, or checking a chosen file
- * DONE    an image is in hand and checked; [BootImageState.report] says whether it is usable
- * FAILED  the transfer or the file could not be handled
- */
-enum class BootPhase { IDLE, WORKING, DONE, FAILED }
-
-enum class BootSource { PHONE, FILE }
-
-data class BootImageState(
-    val phase: BootPhase = BootPhase.IDLE,
-    /** Which partition the phone needs patched; filled in once the phone has been asked. */
-    val target: BootImageFetcher.Target? = null,
-    val source: BootSource? = null,
-    /** What the busy card says while WORKING. */
-    val working: String? = null,
-    val file: File? = null,
-    val report: BootImageCheck.Report? = null,
-    /** Soft message: reading from the phone was not possible, pick a file instead. */
-    val notice: String? = null,
-    val failure: String? = null,
-    /** The phone's own words, shown under a failure so it can be diagnosed. */
-    val reply: String? = null,
-    /** Result of "save a copy". */
-    val saveMessage: String? = null
-)
-
-enum class PatchPhase { IDLE, WORKING, DONE, FAILED }
-
-data class PatchState(
-    val phase: PatchPhase = PatchPhase.IDLE,
-    /** Both match what a stock, encrypted, modern phone needs. They describe the target phone. */
-    val keepVerity: Boolean = true,
-    val keepForceEncrypt: Boolean = true,
-    /** Latest line from the patch script while it runs. */
-    val line: String? = null,
-    val output: File? = null,
-    /** The partition the output was made for; flashing it anywhere else would be wrong. */
-    val partition: String? = null,
-    val sha256: String? = null,
-    val warning: String? = null,
-    val failure: String? = null,
-    val log: String? = null,
-    val saveMessage: String? = null
-)
-
-enum class FlashPhase { IDLE, WORKING, DONE, FAILED }
-
-/** PATCHED writes the patched image; STOCK puts the original back. */
-enum class FlashKind { PATCHED, STOCK }
-
-data class FlashState(
-    val phase: FlashPhase = FlashPhase.IDLE,
-    val kind: FlashKind = FlashKind.PATCHED,
-    val stage: String? = null,
-    val total: Long = 0L,
-    val failure: String? = null,
-    val reply: String? = null,
-    /** True when a failed write may have left the partition half written. */
-    val partlyWritten: Boolean = false,
-    /** Result of the restart request. */
-    val rebootMessage: String? = null
-)
-
-/**
- * READY   a vbmeta image was picked and checked; either version of it can be written
- * WORKING sending or writing it
- * DONE    the phone confirmed the write
- * FAILED  the file was refused or the write did not go through (a refused file leaves no image behind)
- */
-enum class VbmetaPhase { IDLE, READY, WORKING, DONE, FAILED }
-
-/** DISABLE writes the copy with verification switched off; STOCK writes the picked file unchanged. */
-enum class VbmetaKind { DISABLE, STOCK }
-
-data class VbmetaState(
-    val phase: VbmetaPhase = VbmetaPhase.IDLE,
-    val kind: VbmetaKind = VbmetaKind.DISABLE,
-    /** The picked file as it is, and its hash. */
-    val stock: File? = null,
-    val stockSha256: String? = null,
-    /** The same file with verification switched off, and its hash. */
-    val off: File? = null,
-    val offSha256: String? = null,
-    /** Soft note, such as "this image already has verification switched off". */
-    val note: String? = null,
-    val stage: String? = null,
-    val failure: String? = null,
-    val reply: String? = null,
-    val partlyWritten: Boolean = false
-)
-
-/** Temporary root starts the phone once from the patched image; permanent root writes it. */
-enum class RootMode { TEMPORARY, PERMANENT }
-
-enum class BootOncePhase { IDLE, WORKING, DONE, FAILED }
-
-data class BootOnceState(
-    val phase: BootOncePhase = BootOncePhase.IDLE,
-    val stage: String? = null,
-    val total: Long = 0L,
-    val failure: String? = null,
-    val reply: String? = null,
-    /** Soft note under a finished start, such as "the phone closed the link before it answered". */
-    val note: String? = null
-)
-
-enum class VerifyPhase { IDLE, WORKING, DONE, FAILED }
-
-data class VerifyState(
-    val phase: VerifyPhase = VerifyPhase.IDLE,
-    val line: String? = null,
-    val report: RootCheck.Report? = null,
-    /** False when the booted phone's serial differs from the one seen in fastboot; null when unknown. */
-    val samePhone: Boolean? = null,
-    val failure: String? = null
-)
-
-/** Putting HermesSU itself, which is the root manager now, on the started target phone. */
-data class ManagerState(
-    val working: Boolean = false,
-    val line: String? = null,
-    /** Null until an attempt has finished. */
-    val ok: Boolean? = null,
-    val message: String? = null
-)
-
-data class ConsoleState(
-    /** Title of the command now running, or null when idle. */
-    val running: String? = null,
-    /** Extra line while waiting, such as a prompt to answer on the target phone. */
-    val note: String? = null,
-    val resultTitle: String? = null,
-    val output: String? = null,
-    val ok: Boolean = true
-)
-
-/**
- * IDLE       nothing started
- * CHECKING   asking `su` for root right now
- * NO_ROOT    the phone did not grant it
- * READY      root works and a partition to patch was found
- * BACKING_UP reading that partition into the app's own storage
- * BACKED_UP  a checked copy is in hand; patching can start
- * PATCHING   running the patch tool on this same phone
- * PATCHED    a patched image is in hand; writing it can start
- * FLASHING   writing it to the live partition, then reading it back to confirm
- * DONE       the write was confirmed; a restart is the last step
- * FAILED     something above did not go through; [LocalRootState.failure] says what
- */
-enum class LocalPhase { IDLE, CHECKING, NO_ROOT, READY, BACKING_UP, BACKED_UP, PATCHING, PATCHED, FLASHING, DONE, FAILED }
-
-/** Patching and writing this same phone's own boot partition through root it already has. No cable involved. */
-data class LocalRootState(
-    val phase: LocalPhase = LocalPhase.IDLE,
-    val target: LocalRoot.Target? = null,
-    val backupFile: File? = null,
-    val backupSha256: String? = null,
-    val patchedFile: File? = null,
-    val patchedSha256: String? = null,
-    val keepVerity: Boolean = true,
-    val keepForceEncrypt: Boolean = true,
-    /** Latest line shown while a step is working. */
-    val line: String? = null,
-    val failure: String? = null,
-    /** Raw detail under a failure, such as what `su` printed. */
-    val detail: String? = null,
-    val log: String? = null,
-    val saveMessage: String? = null,
-    val rebootMessage: String? = null,
-    /** Something worth reading about the backup, for example that an earlier stock copy was kept. */
-    val note: String? = null
-)
-
-/**
- * IDLE       nothing started
- * CHECKING   asking `su` for root, or checking the image that was chosen
- * NO_ROOT    the phone did not grant root
- * READY      root works and the partition is known; an image is chosen once [RestoreState.image] is set
- * WORKING    writing the stock image to the live partition, then reading it back
- * DONE       the write was confirmed; a restart is the last step
- * FAILED     something did not go through; [RestoreState.failure] says what
- */
-enum class RestorePhase { IDLE, CHECKING, NO_ROOT, READY, WORKING, DONE, FAILED }
-
-/** Putting this phone's original boot image back, through root it already has. No cable involved. */
-data class RestoreState(
-    val phase: RestorePhase = RestorePhase.IDLE,
-    val target: LocalRoot.Target? = null,
-    /** The stock copy this app saved earlier on this phone, when there is one that can be used. */
-    val saved: File? = null,
-    /** The image chosen to be written; set only after it passed every check. */
-    val image: File? = null,
-    val report: BootImageCheck.Report? = null,
-    val line: String? = null,
-    val failure: String? = null,
-    val detail: String? = null,
-    val note: String? = null,
-    val rebootMessage: String? = null
-)
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
 
@@ -338,9 +85,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     var verify by mutableStateOf(VerifyState())
-        private set
-
-    var console by mutableStateOf(ConsoleState())
         private set
 
     var manager by mutableStateOf(ManagerState())
@@ -479,7 +223,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Sends the unlock command. The person then answers a prompt on the target phone itself. */
     fun startUnlock() {
         val c = client ?: return
-        if (console.running != null) return
         if (unlock.phase == UnlockPhase.WAITING) return
         unlock = unlock.copy(phase = UnlockPhase.WAITING, failure = null, reply = null, note = null)
         viewModelScope.launch {
@@ -547,7 +290,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Tries to read the partition straight from the phone. Falls back to a notice when the phone refuses. */
     fun fetchBootImage() {
         val c = client ?: return
-        if (console.running != null) return
         if (bootImage.phase == BootPhase.WORKING || imagesInUse()) return
         clearPatch()
         bootProgress = 0L
@@ -704,7 +446,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun startPatch() {
         val c = client ?: return
-        if (console.running != null) return
         val stock = bootImage.file ?: return
         val checked = bootImage.report ?: return
         if (!checked.usable || bootImage.phase != BootPhase.DONE || imagesInUse()) return
@@ -820,7 +561,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Writes the patched image, or the stock one to undo it. The screen asks for confirmation first. */
     fun startFlash(kind: FlashKind) {
         val c = client ?: return
-        if (console.running != null) return
         if (imagesInUse() || bootImage.phase != BootPhase.DONE || ui.status != ConnectStatus.CONNECTED) return
 
         val image: File
@@ -955,7 +695,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Writes the vbmeta image. The screen asks for confirmation first. */
     fun startVbmeta(kind: VbmetaKind) {
         val c = client ?: return
-        if (console.running != null) return
         if (imagesInUse() || ui.status != ConnectStatus.CONNECTED) return
         val image = (if (kind == VbmetaKind.DISABLE) vbmeta.off else vbmeta.stock) ?: return
         val sha = (if (kind == VbmetaKind.DISABLE) vbmeta.offSha256 else vbmeta.stockSha256) ?: return
@@ -999,7 +738,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Sends the patched image and starts the phone from it, without writing anything. The screen asks first. */
     fun startBootOnce() {
         val c = client ?: return
-        if (console.running != null) return
         if (imagesInUse() || bootImage.phase != BootPhase.DONE || ui.status != ConnectStatus.CONNECTED) return
         val image = patch.output ?: return
         val partition = patch.partition ?: return
@@ -1050,7 +788,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Looks for the booted phone over USB debugging and asks it whether root works. */
     fun verifyRoot() {
         if (verify.phase == VerifyPhase.WORKING || flash.phase == FlashPhase.WORKING ||
-            console.running != null || manager.working
+            manager.working
         ) return
         val device = usb.findAdbDevice()
         if (device == null) {
@@ -1121,7 +859,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Installs this very app on the started target phone over USB debugging; it is the root manager there. */
     fun installManager() {
-        if (manager.working || consoleBlocked() != null || console.running != null) return
+        if (manager.working || consoleBlocked() != null) return
         val device = usb.findAdbDevice()
         if (device == null) {
             manager = ManagerState(
@@ -1170,7 +908,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     if (InstallResult.succeeded(output)) {
                         ManagerState(ok = true, message = "Installed. Open HermesSU on the target phone, go to Settings, then Superuser, and switch on Shell.")
                     } else {
-                        ManagerState(ok = false, message = InstallResult.explain(output) + " The Console log has the phone's reply.")
+                        ManagerState(ok = false, message = InstallResult.explain(output) + " Type log in Terminal to see the phone's reply.")
                     }
                 } catch (e: Exception) {
                     val reason = e.message ?: e.javaClass.simpleName
@@ -1674,7 +1412,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         restore = RestoreState()
     }
 
-    // ---- Console ----
+    // ---- Busy check (the Terminal tab asks this before sending anything) ----
 
     /** Why commands cannot run right now, or null when they can. */
     fun consoleBlocked(): String? = when {
@@ -1687,86 +1425,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         manager.working -> "An app is being installed. Commands are paused until it ends."
         else -> null
     }
-
-    fun runConsole(command: ConsoleCommand) {
-        if (console.running != null || consoleBlocked() != null) return
-        when (command.link) {
-            ConsoleCommand.Link.FASTBOOT -> runFastbootCommand(command)
-            ConsoleCommand.Link.ADB -> runAdbCommand(command)
-        }
-    }
-
-    private fun runFastbootCommand(command: ConsoleCommand) {
-        val c = client ?: return
-        console = ConsoleState(running = command.title)
-        viewModelScope.launch {
-            console = withContext(Dispatchers.IO) {
-                try {
-                    // "All variables" answers with one line per variable, far more than other commands.
-                    val reply = c.sendCommand(command.command, CONSOLE_TIMEOUT_MS, CONSOLE_MAX_PACKETS)
-                    val text = (reply.info + reply.message).filter { it.isNotBlank() }
-                        .joinToString("\n")
-                    finished(command, text.ifBlank { if (reply.okay) "OKAY" else "FAIL" }, reply.okay)
-                } catch (e: Exception) {
-                    finished(command, "USB error: ${e.message ?: e.javaClass.simpleName}", false)
-                }
-            }
-        }
-    }
-
-    private fun runAdbCommand(command: ConsoleCommand) {
-        val device = usb.findAdbDevice()
-        if (device == null) {
-            console = finished(command, "No phone with USB debugging was found.", false)
-            return
-        }
-        console = ConsoleState(running = command.title)
-        val start = {
-            viewModelScope.launch {
-                console = withContext(Dispatchers.IO) { adbResult(device, command) }
-            }
-            Unit
-        }
-        if (usb.hasPermission(device)) {
-            start()
-        } else {
-            usb.requestPermission(device) { granted ->
-                if (granted) start() else console = finished(command, "USB permission was not granted", false)
-            }
-        }
-    }
-
-    private fun adbResult(device: android.hardware.usb.UsbDevice, command: ConsoleCommand): ConsoleState {
-        var connected = false
-        return try {
-            withAdb(device, onApprovalNeeded = {
-                viewModelScope.launch {
-                    if (console.running != null) {
-                        console = console.copy(note = "Allow USB debugging on the target phone's screen")
-                    }
-                }
-            }) { adb ->
-                connected = true
-                DebugLog.add("adb > ${command.command}")
-                val output = adb.shell(command.command).trim()
-                DebugLog.add("adb < $output")
-                finished(command, output, true)
-            }
-        } catch (e: Exception) {
-            if (connected && command.restarts) {
-                // A restarting phone often drops the link before it can close the shell.
-                DebugLog.add("adb: connection closed after restart request")
-                finished(command, "Restart requested. The connection closed before a reply, which can happen on restart.", true)
-            } else {
-                val reason = e.message ?: e.javaClass.simpleName
-                DebugLog.add("adb error: $reason")
-                finished(command, reason, false)
-            }
-        }
-    }
-
-    private fun finished(command: ConsoleCommand, output: String, ok: Boolean) =
-        ConsoleState(resultTitle = command.title, output = output, ok = ok)
 
     // ---- Terminal ----
 

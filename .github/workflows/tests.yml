@@ -1,0 +1,38 @@
+name: Unit tests
+
+# Runs the JVM unit tests of the pure logic (boot image / vbmeta checks, terminal rules, su policy parser).
+# Separate from "Build APK" on purpose: a red test never blocks or changes a release build.
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.10.2
+
+      - name: Unit tests
+        run: gradle :app:testDebugUnitTest --no-daemon --console=plain
+
+      - name: Keep the test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-test-report
+          path: app/build/reports/tests/testDebugUnitTest/
+          if-no-files-found: ignore
