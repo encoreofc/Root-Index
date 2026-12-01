@@ -69,6 +69,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -356,39 +357,47 @@ fun IconStepStrip(steps: List<Pair<ImageVector, String>>, modifier: Modifier = M
 // ───────────────────────────── progress and status ─────────────────────────────
 
 /**
- * Header of every step: a drawn scene for the step, "Step n of 7 · name" and one pill per stage
- * (the current one is the long one). The scenes are vector drawings, see [StepScene].
+ * Header of every step: the drawn scene for the step and one pill per stage (the current one is the
+ * long one). No words: the scene says what is happening and the pills say how far along. A screen
+ * with its own animated scene passes [showScene] false and draws [StepProgress] itself.
  */
 @Composable
-fun StepIndicator(current: WizardStep, modifier: Modifier = Modifier) {
-    val steps = WizardStep.entries
+fun StepIndicator(current: WizardStep, modifier: Modifier = Modifier, showScene: Boolean = true) {
     val temp = LocalTempMode.current
     Column(
         modifier.fillMaxWidth().padding(top = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        StepScene(current, temp)
-        Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
-            steps.forEach { step ->
-                val now = step == current
-                val done = step.ordinal <= current.ordinal
-                val width by animateDpAsState(if (now) 24.dp else 6.dp, spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessLow), label = "step-w")
-                val tint by animateColorAsState(if (done) C.ink else C.track, label = "step-c")
-                Box(
-                    Modifier
-                        .height(6.dp)
-                        .width(width)
-                        .clip(CircleShape)
-                        .then(if (now) Modifier.shadow(8.dp, CircleShape, ambientColor = C.ink, spotColor = C.ink) else Modifier)
-                        .background(tint)
-                )
-            }
+        if (showScene) StepScene(current, temp)
+        StepProgress(current)
+    }
+}
+
+/** One pill per stage, the current one long. Read aloud as "Step n of 7" for screen readers. */
+@Composable
+fun StepProgress(current: WizardStep, modifier: Modifier = Modifier) {
+    val steps = WizardStep.entries
+    Row(
+        modifier
+            .fillMaxWidth()
+            .semantics { contentDescription = "Step ${current.ordinal + 1} of ${steps.size}" },
+        horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        steps.forEach { step ->
+            val now = step == current
+            val done = step.ordinal <= current.ordinal
+            val width by animateDpAsState(if (now) 28.dp else 6.dp, spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessLow), label = "step-w")
+            val tint by animateColorAsState(if (done) C.ink else C.track, label = "step-c")
+            Box(
+                Modifier
+                    .height(6.dp)
+                    .width(width)
+                    .clip(CircleShape)
+                    .background(tint)
+            )
         }
-        Text(
-            "Step ${current.ordinal + 1} of ${steps.size}  \u00B7  ${stepLabel(current, temp)}",
-            style = T.section
-        )
     }
 }
 

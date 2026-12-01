@@ -52,18 +52,19 @@ fun ConnectScreen(
 
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         BackButton(onBack)
-        StepIndicator(vm.currentStep)
-        ScreenTitle(if (temp) "Temporary root" else "Permanent root", subtitleFor(ui.status))
+        // The animated scene is the instruction, so there is no "Step 1 of 7", no subtitle, no caption.
+        ConnectHero(ui.status)
+        StepProgress(vm.currentStep)
+        ScreenTitle(if (temp) "Temporary root" else "Permanent root")
 
         when (ui.status) {
-            ConnectStatus.WAITING_FOR_CABLE -> WaitingCard()
-            ConnectStatus.NEEDS_PERMISSION -> MessageCard(I.Usb, "Waiting for permission", "Allow USB access")
-            ConnectStatus.CONNECTING -> BusyCard()
+            ConnectStatus.NEEDS_PERMISSION -> MessageCard(I.Usb, "Allow USB access")
             ConnectStatus.CONNECTED -> ui.device?.let { DeviceCard(it) }
             ConnectStatus.ERROR -> MessageCard(I.Close, "Couldn't connect", ui.error ?: "Unknown error", isError = true)
+            ConnectStatus.WAITING_FOR_CABLE, ConnectStatus.CONNECTING -> Unit
         }
 
         if (ui.status == ConnectStatus.CONNECTED) {
@@ -72,66 +73,19 @@ fun ConnectScreen(
             }
         }
 
-        Section("Enter fastboot on the other phone")
-        IconStepStrip(
-            listOf(
-                I.Power to "Power off",
-                I.VolumePower to "Vol− + Power",
-                I.Usb to "USB‑C cable"
-            )
-        )
-        GhostButton("Scan again") { vm.scan() }
-    }
-}
-
-private fun subtitleFor(status: ConnectStatus): String = when (status) {
-    ConnectStatus.WAITING_FOR_CABLE -> "Not connected"
-    ConnectStatus.NEEDS_PERMISSION -> "Waiting for permission"
-    ConnectStatus.CONNECTING -> "Connecting\u2026"
-    ConnectStatus.CONNECTED -> "Connected"
-    ConnectStatus.ERROR -> "Connection error"
-}
-
-@Composable
-private fun WaitingCard() {
-    Panel {
-        Column(
-            Modifier.fillMaxWidth().padding(24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            IconBadge(I.Usb)
-            Text("Connect the other phone", style = T.h2, textAlign = TextAlign.Center)
-            Text(
-                "Fastboot mode",
-                style = T.small,
-                textAlign = TextAlign.Center
-            )
+        if (ui.status != ConnectStatus.CONNECTED && ui.status != ConnectStatus.CONNECTING) {
+            GhostButton("Scan again") { vm.scan() }
         }
     }
 }
 
 @Composable
-private fun BusyCard() {
-    Panel {
-        Column(
-            Modifier.fillMaxWidth().padding(24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            CircularProgressIndicator(color = C.ink)
-            Text("Connecting\u2026", style = T.h2)
-        }
-    }
-}
-
-@Composable
-private fun MessageCard(icon: ImageVector, title: String, body: String, isError: Boolean = false) {
+private fun MessageCard(icon: ImageVector, title: String, body: String? = null, isError: Boolean = false) {
     Panel(tint = if (isError) C.bad else null) {
         Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             IconBadge(icon, tint = if (isError) C.bad else C.ink)
             Text(title, style = T.h2)
-            Text(body, style = T.small)
+            if (body != null) Text(body, style = T.small)
         }
     }
 }

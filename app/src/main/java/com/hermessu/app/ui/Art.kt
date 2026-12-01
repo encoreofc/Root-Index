@@ -1,13 +1,21 @@
 package com.hermessu.app.ui
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -25,10 +33,17 @@ import com.hermessu.app.WizardStep
 fun StepScene(step: WizardStep, temp: Boolean) {
     val dark = C.dark
     val vector = remember(step, temp, dark) { Scenes.build(step, temp) }
+    // A slow float, 3 dp up and down, so the picture is alive without asking for attention.
+    val bob by rememberInfiniteTransition(label = "scene-bob").animateFloat(
+        initialValue = -3f,
+        targetValue = 3f,
+        animationSpec = infiniteRepeatable(tween(2600, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "scene-bob-y"
+    )
     Image(
         imageVector = vector,
         contentDescription = null,
-        modifier = Modifier.fillMaxWidth().height(136.dp),
+        modifier = Modifier.fillMaxWidth().height(176.dp).graphicsLayer { translationY = bob * density },
         contentScale = ContentScale.Fit
     )
 }
