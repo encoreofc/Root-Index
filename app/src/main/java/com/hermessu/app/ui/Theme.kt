@@ -62,6 +62,8 @@ object C {
     val cardTop get() = pick(0xFFFFFFFF, 0xFF1E1E24)
     val solid get() = card
     val navBar get() = pick(0xFFF9F9FB, 0xFF0A0A0D)
+    /** The floating tab-bar capsule and the folded (unselected) tabs inside it. */
+    val pill get() = pick(0xFFFFFFFF, 0xFF1E1E24)
     val glassTop get() = card
     val glassBottom get() = card
     val chip get() = pick(0xFFE9E9EE, 0xFF232329)

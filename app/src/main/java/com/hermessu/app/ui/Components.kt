@@ -35,6 +35,24 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material3.Surface
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
@@ -614,9 +632,16 @@ fun SearchField(value: String, onValueChange: (String) -> Unit, placeholder: Str
 
 enum class RootTab { HOME, SUPERUSER, TERMINAL, SETTINGS }
 
+/*
+ * The floating pill tab bar below is a port of the Material bottom bar of SukiSU Nova
+ * (BottomBarMaterial.kt / FloatingNavItem, https://github.com/SukiSU-Nova/SukiSU-Nova, GPL-3.0):
+ * same layout, sizes, selected-tab pill and open/close animation. Only the colours (this app's own
+ * palette), the icons and the tab list are different. See NOTICE.md.
+ */
+
 /**
- * iOS tab bar: a plain bar with a hairline above it. The chosen tab has a filled-weight icon and the tint
- * colour; the others are grey. Nothing moves except the small press.
+ * A floating capsule: the chosen tab is a filled pill that shows its label, the others show only their
+ * icon. Choosing a tab makes the pill slide open and the old one fold shut.
  */
 @Composable
 fun BottomNav(current: RootTab, onSelect: (RootTab) -> Unit) {
@@ -626,52 +651,86 @@ fun BottomNav(current: RootTab, onSelect: (RootTab) -> Unit) {
         haptics.tick()
         onSelect(tab)
     }
-    Column(Modifier.fillMaxWidth().background(C.navBar)) {
-        Box(Modifier.fillMaxWidth().height(0.5.dp).background(C.line))
-        Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 4.dp)) {
-            NavItem(I.Home, I.HomeOn, "Home", current == RootTab.HOME) { pick(RootTab.HOME) }
-            NavItem(I.Shield, I.ShieldOn, "Superuser", current == RootTab.SUPERUSER) { pick(RootTab.SUPERUSER) }
-            NavItem(I.Terminal, I.TerminalOn, "Terminal", current == RootTab.TERMINAL) { pick(RootTab.TERMINAL) }
-            NavItem(I.Settings, I.SettingsOn, "Settings", current == RootTab.SETTINGS) { pick(RootTab.SETTINGS) }
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .windowInsetsPadding(
+                WindowInsets.systemBars.union(WindowInsets.displayCutout).only(
+                    WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom
+                )
+            )
+            .padding(horizontal = 24.dp, vertical = 12.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Surface(
+            modifier = Modifier.widthIn(max = 480.dp),
+            shape = CircleShape,
+            color = C.pill,
+            shadowElevation = 6.dp
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(64.dp)
+                    .padding(horizontal = 8.dp)
+                    .selectableGroup(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                FloatingNavItem(I.Home, I.HomeOn, "Home", current == RootTab.HOME) { pick(RootTab.HOME) }
+                FloatingNavItem(I.Shield, I.ShieldOn, "Superuser", current == RootTab.SUPERUSER) { pick(RootTab.SUPERUSER) }
+                FloatingNavItem(I.Terminal, I.TerminalOn, "Terminal", current == RootTab.TERMINAL) { pick(RootTab.TERMINAL) }
+                FloatingNavItem(I.Settings, I.SettingsOn, "Settings", current == RootTab.SETTINGS) { pick(RootTab.SETTINGS) }
+            }
         }
     }
 }
 
 @Composable
-private fun RowScope.NavItem(icon: ImageVector, iconOn: ImageVector, label: String, selected: Boolean, onClick: () -> Unit) {
-    val source = remember { MutableInteractionSource() }
-    val pressed by source.collectIsPressedAsState()
-    val fade by animateFloatAsState(if (pressed) 0.55f else 1f, PressSpring, label = "nav-press")
-    Column(
-        Modifier
-            .weight(1f)
-            .heightIn(min = 56.dp)
-            .graphicsLayer { alpha = fade }
-            .clickable(interactionSource = source, indication = null, role = Role.Tab, onClick = onClick)
-            .semantics { this.selected = selected },
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
+private fun FloatingNavItem(
+    icon: ImageVector,
+    iconOn: ImageVector,
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    val containerColor by animateColorAsState(
+        targetValue = if (selected) C.ink else C.pill,
+        label = "nav_item_container"
+    )
+    val contentColor by animateColorAsState(
+        targetValue = if (selected) C.onInk else C.muted,
+        label = "nav_item_content"
+    )
+    Row(
+        modifier = Modifier
+            .height(48.dp)
+            .clip(CircleShape)
+            .background(containerColor)
+            .selectable(selected = selected, onClick = onClick, role = Role.Tab)
+            .animateContentSize()
+            .padding(horizontal = if (selected) 16.dp else 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(contentAlignment = Alignment.Center) {
-            if (selected) {
-                Box(
-                    Modifier
-                        .size(30.dp)
-                        .shadow(10.dp, CircleShape, ambientColor = C.ink, spotColor = C.ink)
-                        .clip(CircleShape)
-                        .background(C.inkSoft)
-                )
-            }
-            Ico(if (selected) iconOn else icon, if (selected) C.ink else C.muted, 24.dp)
-        }
-        Spacer(Modifier.height(3.dp))
-        Text(
-            label,
-            style = TextStyle(
-                fontSize = 11.sp,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                color = if (selected) C.ink else C.muted
+        Ico(if (selected) iconOn else icon, contentColor, 24.dp)
+        AnimatedVisibility(
+            visible = selected,
+            enter = fadeIn() + expandHorizontally(),
+            exit = fadeOut() + shrinkHorizontally()
+        ) {
+            Text(
+                label,
+                style = TextStyle(
+                    fontSize = 14.sp,
+                    lineHeight = 20.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.1.sp,
+                    color = contentColor
+                ),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
-        )
+        }
     }
 }

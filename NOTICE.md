@@ -30,3 +30,14 @@ also GPL-3.0, so this is compliant).
   (Settings > Superuser) does that by running the daemon's own `magisk --sqlite`
   command through `su`, to edit the list of allowed apps. The Superuser screen and its
   helper are new code written for this project, not copied from Magisk.
+
+
+## SukiSU Nova (bottom tab bar)
+
+The floating pill tab bar in `app/src/main/java/com/hermessu/app/ui/Components.kt` (`BottomNav` and
+`FloatingNavItem`) is a port of the Material bottom bar of **SukiSU Nova**
+(`BottomBarMaterial.kt`, `FloatingNavItem`), a fork of SukiSU-Ultra and KernelSU, licensed under GPL-3.0.
+
+- Source: https://github.com/SukiSU-Nova/SukiSU-Nova
+- Same layout, sizes and open/close animation as upstream; this app's own colours, icons and tab list.
+- This project is GPL-3.0 as well, so the licenses are compatible.
