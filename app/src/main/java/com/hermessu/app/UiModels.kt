@@ -280,3 +280,9 @@ data class RestoreState(
     val note: String? = null,
     val rebootMessage: String? = null
 )
+
+/** Real boot images are well under this; it only stops a wrong pick (a whole firmware zip) from filling storage. */
+internal const val MAX_PICKED_BYTES = 256L * 1024 * 1024
+
+/** The result of copying and checking a file the person picked; shared by the cable flow and OnDeviceRoot. */
+internal class PickOutcome(val file: File?, val report: BootImageCheck.Report?, val error: String?)

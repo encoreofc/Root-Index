@@ -396,13 +396,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private companion object {
-        /** Real boot images are well under this; it only stops a wrong pick (a whole firmware zip) from filling storage. */
-        const val MAX_PICKED_BYTES = 256L * 1024 * 1024
         const val CONSOLE_TIMEOUT_MS = 15_000
         const val CONSOLE_MAX_PACKETS = 2000
     }
 
-    private class PickOutcome(val file: File?, val report: BootImageCheck.Report?, val error: String?)
 
     /** Writes a copy of the current stock image to a place the person chose, as a recovery backup. */
     fun saveBootImageCopy(uri: Uri) {

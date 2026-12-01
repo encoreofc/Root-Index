@@ -25,6 +25,12 @@
 - `MainViewModel.kt` ১৪৯৭ → প্রায় ১০০০ লাইন।
 - **পরের ধাপ:** Terminal-এর `terminalFastboot`/`terminalAdb` আর cable flow (Unlock/BootImage/Patch/Flash/vbmeta/BootOnce/Verify) আরও ছোট ভাগে; তারপর চেপে যাওয়া `catch`।
 
+## Step 19.1 — CI লাল হয়েছিল, ঠিক করা হলো (১ ডিসেম্বর ২০২৬)
+- **কী ভেঙেছিল:** Step 18-এ `OnDeviceRoot` সরানোর সময় `MainViewModel`-এর দুটো **private** জিনিস ছাড়া পড়েছিল: `MAX_PICKED_BYTES` (private companion-এ) আর `PickOutcome` (private nested class)। `compileReleaseKotlin` ১০টা error দেখায়, সবই `OnDeviceRoot.kt:412–446`-এ (Unresolved reference + তার থেকে type inference cascade)।
+- **ফিক্স:** দুটোই `UiModels.kt`-এ `internal` top-level করা হয়েছে; `MainViewModel` থেকে মুছে ফেলা হয়েছে। দুই জায়গা একই জিনিস ব্যবহার করে।
+- **শিক্ষা (পরের ভাগের জন্য নিয়ম):** কোড সরানোর আগে শুধু `grep` যথেষ্ট নয়: `private companion object` আর `private class`/`private fun`-ও খুঁজতে হবে। এখন সরানো ফাইলে VM-এর ঘোষণা করা নামের ব্যবহার যান্ত্রিকভাবে মেলানোর স্ক্রিপ্টে যাচাই করা হয় (import আর `.member` বাদ দিয়ে)। এই যাচাইয়ে `OnDeviceRoot.kt`/`TargetAdb.kt`-এ আর কোনো লুকানো নির্ভরতা মেলেনি।
+- **এখনো অজানা:** Unit tests workflow-এর ফল। তিনটা build-log-ই `Build APK`-এর, সবগুলো এই একই error।
+
 ## Step 19 — MainViewModel ভাঙা, পর্ব ২: `TargetAdb` (১ ডিসেম্বর ২০২৬)
 **kotlinc/gradle ছিল না: compile হয়নি, CI-তে প্রথম যাচাই। Step 17 ও 18-এর CI ফলও আগে দেখতে হবে।**
 - boot হওয়া target ফোনের সাথে USB debugging-এর সব কাজ নতুন `TargetAdb.kt`-এ হুবহু সরানো হয়েছে: root check (`verifyRoot`, `runRootCheck`), HermesSU ইনস্টল (`installManager`, `runInstall`), শেয়ার করা `withAdb`, আর Terminal-এর `terminalAdb`। যান্ত্রিক বদল শুধু: `viewModelScope`→`scope`, `getApplication<Application>()`→`app`, `lastSerial`→`expectedSerial()`, `flash.phase == WORKING`→`flashing()`, `consoleBlocked()`→`commandsBlocked()` (যাচাই করা: সরানো অংশ আগেরটার সাথে এই বদল ছাড়া একই)।
