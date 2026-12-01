@@ -37,13 +37,13 @@ import com.hermessu.app.RestorePhase
  */
 @Composable
 fun RestoreScreen(vm: MainViewModel, onBack: () -> Unit) {
-    val state = vm.restore
+    val state = vm.onDevice.restore
     val working = state.phase == RestorePhase.WORKING
     var confirming by remember { mutableStateOf(false) }
 
     // Looks for root and the partition as soon as the screen opens.
     LaunchedEffect(Unit) {
-        if (vm.restore.phase == RestorePhase.IDLE) vm.checkRestore()
+        if (vm.onDevice.restore.phase == RestorePhase.IDLE) vm.onDevice.checkRestore()
     }
 
     // Letting the screen sleep in the middle of a write is asking for trouble.
@@ -55,7 +55,7 @@ fun RestoreScreen(vm: MainViewModel, onBack: () -> Unit) {
     BackHandler(enabled = working) { }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) vm.pickRestoreImage(uri)
+        if (uri != null) vm.onDevice.pickRestoreImage(uri)
     }
 
     Column(
@@ -70,7 +70,7 @@ fun RestoreScreen(vm: MainViewModel, onBack: () -> Unit) {
 
             RestorePhase.NO_ROOT -> {
                 ProblemCard("No root access", listOfNotNull(state.failure), null)
-                PrimaryButton("Try again", I.Terminal) { vm.checkRestore() }
+                PrimaryButton("Try again", I.Terminal) { vm.onDevice.checkRestore() }
             }
 
             RestorePhase.READY -> {
@@ -98,7 +98,7 @@ fun RestoreScreen(vm: MainViewModel, onBack: () -> Unit) {
                     GhostButton("Choose a different image") { picker.launch(arrayOf("*/*")) }
                 } else {
                     if (state.saved != null) {
-                        PrimaryButton("Use the saved stock copy", I.Shield) { vm.useSavedStock() }
+                        PrimaryButton("Use the saved stock copy", I.Shield) { vm.onDevice.useSavedStock() }
                         GhostButton("Choose an image file instead") { picker.launch(arrayOf("*/*")) }
                     } else {
                         Centered("No saved stock copy for this partition.")
@@ -117,7 +117,7 @@ fun RestoreScreen(vm: MainViewModel, onBack: () -> Unit) {
                         Text("Restart the phone to finish.", style = T.small)
                     }
                 }
-                PrimaryButton("Restart this phone", I.Usb) { vm.rebootAfterRestore() }
+                PrimaryButton("Restart this phone", I.Usb) { vm.onDevice.rebootAfterRestore() }
                 if (state.rebootMessage != null) Centered(state.rebootMessage)
             }
 
@@ -126,15 +126,15 @@ fun RestoreScreen(vm: MainViewModel, onBack: () -> Unit) {
                 if (state.image != null && state.target != null) {
                     PrimaryButton("Try writing again", I.Refresh) { confirming = true }
                 } else {
-                    PrimaryButton("Check again", I.Terminal) { vm.checkRestore() }
+                    PrimaryButton("Check again", I.Terminal) { vm.onDevice.checkRestore() }
                 }
             }
         }
 
         if (state.phase == RestorePhase.READY || state.phase == RestorePhase.FAILED || state.phase == RestorePhase.NO_ROOT) {
             GhostButton("Start over") {
-                vm.resetRestore()
-                vm.checkRestore()
+                vm.onDevice.resetRestore()
+                vm.onDevice.checkRestore()
             }
         }
     }
@@ -155,7 +155,7 @@ fun RestoreScreen(vm: MainViewModel, onBack: () -> Unit) {
             confirmButton = {
                 SoftTextButton(onClick = {
                     confirming = false
-                    vm.startRestore()
+                    vm.onDevice.startRestore()
                 }) {
                     Text("Restore", style = T.body.copy(color = C.bad, fontWeight = FontWeight.SemiBold))
                 }

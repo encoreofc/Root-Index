@@ -37,14 +37,14 @@ import com.hermessu.app.MainViewModel
  */
 @Composable
 fun LocalRootScreen(vm: MainViewModel, onBack: () -> Unit) {
-    val local = vm.local
+    val local = vm.onDevice.local
     var confirmFlash by remember { mutableStateOf(false) }
 
     val backupSaver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
-        if (uri != null) vm.saveLocalBackupCopy(uri)
+        if (uri != null) vm.onDevice.saveLocalBackupCopy(uri)
     }
     val patchedSaver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
-        if (uri != null) vm.saveLocalPatchedCopy(uri)
+        if (uri != null) vm.onDevice.saveLocalPatchedCopy(uri)
     }
 
     val busy = local.phase == LocalPhase.CHECKING || local.phase == LocalPhase.BACKING_UP ||
@@ -69,14 +69,14 @@ fun LocalRootScreen(vm: MainViewModel, onBack: () -> Unit) {
 
         when (local.phase) {
             LocalPhase.IDLE -> {
-                PrimaryButton("Check for root", I.Terminal) { vm.checkLocalRoot() }
+                PrimaryButton("Check for root", I.Terminal) { vm.onDevice.checkLocalRoot() }
             }
 
             LocalPhase.CHECKING -> BusyCard(local.line ?: "Working")
 
             LocalPhase.NO_ROOT -> {
                 ProblemCard("No root access", listOfNotNull(local.failure), null)
-                PrimaryButton("Try again", I.Terminal) { vm.checkLocalRoot() }
+                PrimaryButton("Try again", I.Terminal) { vm.onDevice.checkLocalRoot() }
             }
 
             LocalPhase.READY -> {
@@ -87,7 +87,7 @@ fun LocalRootScreen(vm: MainViewModel, onBack: () -> Unit) {
                         InfoRow(I.Database, "Size", target.size?.let { "${it / 1024 / 1024} MB" } ?: "Unknown")
                     }
                 }
-                PrimaryButton("Back up this partition", I.Shield) { vm.backupLocalBoot() }
+                PrimaryButton("Back up this partition", I.Shield) { vm.onDevice.backupLocalBoot() }
             }
 
             LocalPhase.BACKING_UP -> BusyCard(local.line ?: "Reading")
@@ -108,15 +108,15 @@ fun LocalRootScreen(vm: MainViewModel, onBack: () -> Unit) {
                 Section("Patch settings")
                 Panel {
                     LocalOption("Keep verified boot", "Android 10+", local.keepVerity) {
-                        vm.setLocalPatchOptions(it, local.keepForceEncrypt)
+                        vm.onDevice.setLocalPatchOptions(it, local.keepForceEncrypt)
                     }
                     Hairline()
                     LocalOption(
                         "Keep forced encryption", "Encrypted phones",
                         local.keepForceEncrypt
-                    ) { vm.setLocalPatchOptions(local.keepVerity, it) }
+                    ) { vm.onDevice.setLocalPatchOptions(local.keepVerity, it) }
                 }
-                PrimaryButton("Patch the backup", I.Chip) { vm.startLocalPatch() }
+                PrimaryButton("Patch the backup", I.Chip) { vm.onDevice.startLocalPatch() }
             }
 
             LocalPhase.PATCHING -> BusyCard(local.line ?: "Patching\u2026")
@@ -134,7 +134,7 @@ fun LocalRootScreen(vm: MainViewModel, onBack: () -> Unit) {
                 if (local.saveMessage != null) Centered(local.saveMessage)
                 LogToggle(local.log)
                 PrimaryButton("Write it to this phone", I.Upload) { confirmFlash = true }
-                GhostButton("Patch again") { vm.startLocalPatch() }
+                GhostButton("Patch again") { vm.onDevice.startLocalPatch() }
             }
 
             LocalPhase.FLASHING -> BusyCard(local.line ?: "Writing\u2026", note = "Keep the app open")
@@ -146,7 +146,7 @@ fun LocalRootScreen(vm: MainViewModel, onBack: () -> Unit) {
                         Text("Written and confirmed", style = T.h2)
                     }
                 }
-                PrimaryButton("Restart this phone", I.Usb) { vm.rebootLocalDevice() }
+                PrimaryButton("Restart this phone", I.Usb) { vm.onDevice.rebootLocalDevice() }
                 if (local.rebootMessage != null) Centered(local.rebootMessage)
             }
 
@@ -154,10 +154,10 @@ fun LocalRootScreen(vm: MainViewModel, onBack: () -> Unit) {
                 ProblemCard("It did not work", listOfNotNull(local.failure), local.detail)
                 LogToggle(local.log)
                 when {
-                    local.target == null -> PrimaryButton("Check for root", I.Terminal) { vm.checkLocalRoot() }
-                    local.patchedFile != null -> PrimaryButton("Try writing again", I.Upload) { vm.startLocalFlash() }
-                    local.backupFile != null -> PrimaryButton("Try patching again", I.Chip) { vm.startLocalPatch() }
-                    else -> PrimaryButton("Try the backup again", I.Shield) { vm.backupLocalBoot() }
+                    local.target == null -> PrimaryButton("Check for root", I.Terminal) { vm.onDevice.checkLocalRoot() }
+                    local.patchedFile != null -> PrimaryButton("Try writing again", I.Upload) { vm.onDevice.startLocalFlash() }
+                    local.backupFile != null -> PrimaryButton("Try patching again", I.Chip) { vm.onDevice.startLocalPatch() }
+                    else -> PrimaryButton("Try the backup again", I.Shield) { vm.onDevice.backupLocalBoot() }
                 }
             }
         }
@@ -167,7 +167,7 @@ fun LocalRootScreen(vm: MainViewModel, onBack: () -> Unit) {
                 LocalPhase.PATCHED, LocalPhase.DONE, LocalPhase.FAILED
             )
         ) {
-            GhostButton("Start over") { vm.resetLocalRoot() }
+            GhostButton("Start over") { vm.onDevice.resetLocalRoot() }
         }
     }
 
@@ -185,7 +185,7 @@ fun LocalRootScreen(vm: MainViewModel, onBack: () -> Unit) {
             confirmButton = {
                 SoftTextButton(onClick = {
                     confirmFlash = false
-                    vm.startLocalFlash()
+                    vm.onDevice.startLocalFlash()
                 }) {
                     Text("Write", style = T.body.copy(color = C.bad, fontWeight = FontWeight.SemiBold))
                 }

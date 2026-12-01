@@ -16,6 +16,15 @@
 - **যাচাই যা হয়েছে:** test-এর আশা Python-এ নকল করে মেলানো হয়েছে (Danger regex, os_version/patch level বিট হিসাব)। **Kotlin test নিজে একবারও চলেনি।** প্রথম `Unit tests` run লাল হলে আগে test-এর ভুল সন্দেহ করো (কোডের নয়): artifact `unit-test-report` দেখো।
 - **পরের ধাপ (ক্রম):** (১) Unit tests সবুজ করা। (২) বাকি `MainViewModel` ভাঙা, একবারে এক flow (Unlock → Patch/Flash → Local root/Restore), প্রতিটার পর CI। (৩) চেপে যাওয়া `catch` (প্রায় ২৪টা জায়গা) `DebugLog`-এ লেখা। (৪) চারটা `SharedPreferences` এক Settings ক্লাসে। (৫) সব `Text("...")` `strings.xml`-এ, তারপর বাংলা। (৬) `ktlint`/`detekt`।
 
+## Step 18 — MainViewModel ভাঙা, পর্ব ১: `OnDeviceRoot` (১ ডিসেম্বর ২০২৬)
+**kotlinc/gradle ছিল না: compile হয়নি, CI-তে প্রথম যাচাই। Step 17 (commit 1564bf5)-এর CI ফল আগে দেখে নিতে হবে।**
+- cable ছাড়া দুটো flow ("On-device root" = Local root, আর "Restore stock") `MainViewModel.kt` থেকে নতুন `OnDeviceRoot.kt`-এ হুবহু সরানো হয়েছে। শুধু যান্ত্রিক বদল: `viewModelScope` → `scope`, `getApplication<Application>()` → `app` (যাচাই করা: সরানো অংশ আগের অংশের সাথে এই দুই বদল ছাড়া একই)।
+- `MainViewModel`-এ এখন `val onDevice = OnDeviceRoot(app, viewModelScope)`। `local`/`restore` state এখন `vm.onDevice.local` / `vm.onDevice.restore`। `busyProbe`-এর শেষে `else -> onDevice.busyReason` (আগের মতোই "rooting this phone" / "restoring the stock image")।
+- `ui/LocalRootScreen.kt` ও `ui/RestoreScreen.kt`-এ শুধু `vm.xxx` → `vm.onDevice.xxx`। আর কোনো স্ক্রিন এই state ছোঁয়নি (grep করা)।
+- `OnDeviceRoot`-এর নিজের `BootPatcher(app)` আছে (BootPatcher-এ instance state নেই, তাই cable-এর patcher-এর সাথে ধাক্কা নেই)।
+- `MainViewModel.kt` ১৪৯৭ → প্রায় ১০০০ লাইন।
+- **পরের ধাপ:** Terminal-এর `terminalFastboot`/`terminalAdb` আর cable flow (Unlock/BootImage/Patch/Flash/vbmeta/BootOnce/Verify) আরও ছোট ভাগে; তারপর চেপে যাওয়া `catch`।
+
 ## প্রজেক্ট কী
 Android app `com.hermessu.app` (GPL-3.0)। কাজ: ফোন root করা — cable দিয়ে অন্য ফোন থেকে (unlock + boot image patch + flash), অথবা same ফোনে "Local Root" (আগে থেকে temp root/KernelSU/Magisk থাকলে)।
 
