@@ -58,13 +58,13 @@ import kotlinx.coroutines.launch
 import java.util.Locale
 
 /**
- * Home, in glass. Top to bottom:
- *  1. the answer, one wide glass card: state word, which root, how long it lasts, and the drawn
+ * Home. Flat cards on the plain page. Top to bottom:
+ *  1. the answer, one wide card: state word, which root, how long it lasts, and the drawn
  *     phone-in-a-ring mark inside a ring of dial ticks;
  *  2. up to two tiles (apps with root, modules). A tile with nothing to say is not drawn; one tile
  *     alone widens to the full row; none at all and the row is simply gone, so the answer card stands
  *     alone and nothing looks missing;
- *  3. "This phone", one glass card with a header and a stacked label-over-value row per fact;
+ *  3. "This phone", one card with a header and a stacked label-over-value row per fact;
  *  4. the two ways to get root, unchanged in content.
  *
  * Tiles only exist while root works, because both numbers are read through su.
@@ -85,7 +85,6 @@ fun HomeScreen(
     val tone by animateColorAsState(toneOf(home.root), tween(450), label = "home-tone")
 
     Box(Modifier.fillMaxSize()) {
-        GlassBackdrop(tone)
         Column(
             Modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -214,7 +213,7 @@ private fun engineFull(state: HomeViewModel.RootState.Rooted): String =
     listOfNotNull(state.kind.label, state.version).joinToString(" ")
 
 /**
- * The answer as one wide glass card, 184 dp tall at least. Left: the word (30 sp), the engine, then the
+ * The answer as one wide card, 184 dp tall at least. Left: the word (30 sp), the engine, then the
  * one thing to do or know (how long root lasts, or a button). Right: the drawn mark, 92 dp, inside a
  * 124 dp ring of dial ticks. The refresh control floats in the top-right corner.
  */
@@ -241,7 +240,7 @@ private fun StatusHero(
         HomeViewModel.RootState.Missing -> "No root on this phone yet"
     }
 
-    Box(Modifier.fillMaxWidth().glass(corner = 28.dp, tint = tone, wash = 0.20f, dashed = state == HomeViewModel.RootState.Missing)) {
+    Box(Modifier.fillMaxWidth().surface(corner = 28.dp, tint = tone, wash = 0.12f, dashed = state == HomeViewModel.RootState.Missing)) {
         Row(
             Modifier.fillMaxWidth().heightIn(min = 184.dp).padding(start = 20.dp, top = 20.dp, bottom = 20.dp, end = 12.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -311,7 +310,7 @@ private fun DialTicks(tone: Color) {
     }
 }
 
-/** How long root lasts, as one glass pill: a drawn icon and words. Colour only backs the words up. */
+/** How long root lasts, as one pill: a drawn icon and words. Colour only backs the words up. */
 @Composable
 private fun HoldPill(hold: RootHold?) {
     val (icon, text, tone) = when (hold) {
@@ -385,7 +384,7 @@ private fun StatTile(
 ) {
     val base = modifier
         .softClick(onClickLabel = "Open $label", role = Role.Button, onClick = onClick)
-        .glass(corner = 24.dp)
+        .surface(corner = 24.dp)
     if (wide) {
         Row(base.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
             TileBadge(icon)
@@ -480,7 +479,7 @@ private fun factsOf(d: HostDevice): List<Fact> = buildList {
 }
 
 /**
- * One glass card: a header (info icon, "This phone") over a hairline, then one row per fact. Every row
+ * One card: a header (info icon, "This phone") over a hairline, then one row per fact. Every row
  * has the same shape, a 22 dp icon, the caption small and muted, the value below it at body size; long
  * values (kernel, build) wrap. Tap copies the value.
  */
@@ -491,7 +490,7 @@ private fun PhoneCard(device: HostDevice?) {
         return
     }
     val facts = remember(device) { factsOf(device) }
-    Column(Modifier.fillMaxWidth().glass(corner = 28.dp)) {
+    Column(Modifier.fillMaxWidth().surface(corner = 28.dp)) {
         Row(
             Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 14.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -548,7 +547,7 @@ private fun RootOption(icon: ImageVector, tint: Color, title: String, detail: St
         Modifier
             .fillMaxWidth()
             .softClick(onClickLabel = title, role = Role.Button, onClick = onClick)
-            .glass(corner = 24.dp, tint = tint, wash = 0.08f)
+            .surface(corner = 24.dp, tint = tint, wash = 0.06f)
             .padding(16.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
