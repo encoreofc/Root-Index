@@ -151,7 +151,9 @@ class MainActivity : ComponentActivity() {
                                         onTemporary = { vm.chooseMode(RootMode.TEMPORARY); page = Page.CABLE },
                                         onPermanentCable = { vm.chooseMode(RootMode.PERMANENT); page = Page.CABLE },
                                         onPermanentLocal = { page = Page.LOCAL_ROOT },
-                                        onRestore = { page = Page.RESTORE }
+                                        onRestore = { page = Page.RESTORE },
+                                        onOpenSuperuser = { tab = RootTab.SUPERUSER },
+                                        onOpenModules = { tab = RootTab.MODULES }
                                     )
                                     RootTab.SUPERUSER -> SuperuserScreen()
                                     RootTab.MODULES -> ModulesScreen()
