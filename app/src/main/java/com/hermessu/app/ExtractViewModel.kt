@@ -123,12 +123,12 @@ class ExtractViewModel(app: Application) : AndroidViewModel(app) {
         expanded = if (group in expanded) expanded - group else expanded + group
     }
 
-    fun setBothSlots(on: Boolean) {
+    fun changeBothSlots(on: Boolean) {
         bothSlots = on
         keepSelectionVisible()
     }
 
-    fun setVerify(on: Boolean) {
+    fun changeVerify(on: Boolean) {
         verify = on
     }
 

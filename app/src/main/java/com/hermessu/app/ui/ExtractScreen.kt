@@ -171,11 +171,11 @@ private fun PickerView(vm: ExtractViewModel, scan: PartitionCatalog.Scan) {
                     slotted = scan.slotted && scan.activeSlot.isNotEmpty(),
                     slotName = scan.activeSlot.removePrefix("_").uppercase(),
                     bothSlots = vm.bothSlots,
-                    onBothSlots = { vm.setBothSlots(it) },
+                    onBothSlots = { vm.changeBothSlots(it) },
                     verify = vm.verify,
                     onVerify = {
                         haptics.toggle(it)
-                        vm.setVerify(it)
+                        vm.changeVerify(it)
                     }
                 )
             }
