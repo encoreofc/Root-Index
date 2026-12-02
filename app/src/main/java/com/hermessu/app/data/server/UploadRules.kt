@@ -1,0 +1,193 @@
+package com.hermessu.app.data.server
+
+import com.hermessu.app.data.device.DeviceIdentity
+import com.hermessu.app.data.extract.PartitionCatalog
+import com.hermessu.app.data.extract.PartitionExtractor
+import org.json.JSONException
+import org.json.JSONObject
+import java.util.Locale
+
+/**
+ * What may be shared with the RootIndex server, and how the conversation about it is written and read.
+ *
+ * Pure Kotlin, no phone and no network, so unit tests reach all of it. The allow-list below is a copy of
+ * the Worker's own (`PARTS` and `partInfo` in worker.js): the Worker throws a whole report away when one
+ * partition is not on its list, so the app must never offer one that is not.
+ *
+ * Identity and calibration partitions, user data and everything outside the boot chain can never be shared:
+ * they are not on the list, so [pick] never returns them.
+ */
+object UploadRules {
+
+    /** Largest image the Worker accepts, after unzipping. */
+    const val MAX_RAW = 192L * 1024 * 1024
+
+    /** Largest body the Worker accepts, gzip. */
+    const val MAX_GZIP = 96L * 1024 * 1024
+
+    const val MAX_PARTS = 16
+
+    private val ANDROID = "ANDROID!".toByteArray(Charsets.US_ASCII)
+    private val VENDOR = "VNDRBOOT".toByteArray(Charsets.US_ASCII)
+    private val AVB = "AVB0".toByteArray(Charsets.US_ASCII)
+    private val DTBO = byteArrayOf(0xd7.toByte(), 0xb7.toByte(), 0xab.toByte(), 0x1e)
+
+    private val SLOT_SUFFIX = Regex("_(a|b)$")
+    private val VBMETA = Regex("vbmeta(_[a-z0-9]+){0,3}")
+    private val HEX64 = Regex("[0-9a-f]{64}")
+
+    /** Partitions whose ramdisk a root tool can modify. These get the "already patched?" check. */
+    private val ROOT_PATCHABLE = setOf("boot", "init_boot", "recovery")
+
+    /** The vbmeta header: libavb flags, a big-endian 32-bit number at this offset, 0 on a stock image. */
+    private const val VBMETA_FLAGS_AT = 120
+
+    /** "boot_a" becomes "boot". Same rule as the server's `normPart`. */
+    fun partOf(node: String): String = node.trim().lowercase(Locale.ROOT).replace(SLOT_SUFFIX, "")
+
+    /** The first bytes a file of this partition must start with, or null when it may not be shared at all. */
+    fun magicOf(part: String): ByteArray? = when (part) {
+        "boot", "init_boot", "recovery" -> ANDROID
+        "vendor_boot", "vendor_kernel_boot" -> VENDOR
+        "dtbo" -> DTBO
+        else -> if (VBMETA.matches(part)) AVB else null
+    }
+
+    fun allowed(part: String): Boolean = magicOf(part) != null
+
+    fun magicMatches(part: String, head: ByteArray): Boolean {
+        val magic = magicOf(part) ?: return false
+        return head.size >= magic.size && magic.indices.all { head[it] == magic[it] }
+    }
+
+    fun isRootPatchable(part: String): Boolean = part in ROOT_PATCHABLE
+
+    fun isVbmeta(part: String): Boolean = VBMETA.matches(part)
+
+    /**
+     * True when the vbmeta [head] still has its flags at 0. A vbmeta that was changed to switch verification
+     * off (the usual step when rooting) is not the manufacturer's file and must not be shared.
+     */
+    fun vbmetaFlagsClear(head: ByteArray): Boolean {
+        if (head.size < VBMETA_FLAGS_AT + 4) return false
+        for (i in 0 until 4) if (head[VBMETA_FLAGS_AT + i].toInt() != 0) return false
+        return true
+    }
+
+    // ───────────────────────────── choosing ─────────────────────────────
+
+    class Picked(val node: String, val part: String, val sha256: String, val size: Long)
+
+    class Skip(val node: String, val reason: String)
+
+    class Selection(val picked: List<Picked>, val skipped: List<Skip>)
+
+    /**
+     * From the partitions just saved, the ones that may be offered: boot chain only, the slot that is running,
+     * saved and compared with the partition, on the server's list, and of a size it accepts. Everything in the
+     * boot chain that is left out comes back in [Selection.skipped] with the reason. Partitions outside the
+     * boot chain are not mentioned at all.
+     */
+    fun pick(items: List<PartitionExtractor.Item>, activeSlot: String): Selection {
+        val picked = ArrayList<Picked>()
+        val skipped = ArrayList<Skip>()
+        val seen = HashSet<String>()
+        for (item in items) {
+            val p = item.partition
+            if (p.group != PartitionCatalog.Group.BOOT) continue
+            val part = partOf(p.node)
+            if (!allowed(part)) {
+                skipped += Skip(p.node, "Not on the list of partitions that can be shared.")
+                continue
+            }
+            if (p.slot.isNotEmpty() && p.slot != activeSlot) {
+                skipped += Skip(p.node, "This slot is not the one running, so it is not shared.")
+                continue
+            }
+            val sha = item.sha256
+            if (item.outcome != PartitionExtractor.Outcome.OK || sha == null || !HEX64.matches(sha)) {
+                skipped += Skip(p.node, "Only a copy that was saved and checked is shared.")
+                continue
+            }
+            val size = p.size
+            if (size == null || size < 1L || size > MAX_RAW) {
+                skipped += Skip(p.node, "The size is not one the server accepts.")
+                continue
+            }
+            if (!seen.add(part)) {
+                skipped += Skip(p.node, "Another copy of this partition is already in the list.")
+                continue
+            }
+            if (picked.size >= MAX_PARTS) {
+                skipped += Skip(p.node, "Too many files for one upload.")
+                continue
+            }
+            picked += Picked(p.node, part, sha, size)
+        }
+        return Selection(picked, skipped)
+    }
+
+    // ───────────────────────────── talking to the server ─────────────────────────────
+
+    class Declared(val part: String, val sha256: String, val size: Long)
+
+    /** The body of `POST /v1/report`. Part names and hashes are plain ASCII, so nothing needs escaping. */
+    fun reportJson(identity: DeviceIdentity, images: List<Declared>): String =
+        "{\"identity\":" + identity.toJson() + ",\"images\":[" +
+            images.joinToString(",") { "{\"part\":\"${it.part}\",\"sha256\":\"${it.sha256}\",\"size\":${it.size}}" } +
+            "]}"
+
+    /** One image of the report reply. [status] is the server's word: upload, have, counted or revoked. */
+    class Answer(val part: String, val sha256: String, val status: String, val uploadPath: String?)
+
+    /** Null when [text] is not a `/v1/report` reply. */
+    fun parseReport(text: String): List<Answer>? {
+        try {
+            val list = JSONObject(text).optJSONArray("images") ?: return null
+            val out = ArrayList<Answer>()
+            for (i in 0 until list.length()) {
+                val o = list.optJSONObject(i) ?: continue
+                val path = o.optString("upload_url", "")
+                out += Answer(
+                    part = o.optString("part", ""),
+                    sha256 = o.optString("sha256", ""),
+                    status = o.optString("status", ""),
+                    // The path is joined to the app's fixed server address, never used as an address itself.
+                    uploadPath = path.takeIf { it.startsWith("/v1/blob/") }
+                )
+            }
+            return out
+        } catch (_: JSONException) {
+            return null
+        }
+    }
+
+    class Ack(val tier: String, val installs: Int, val networks: Int)
+
+    /** Null when [text] is not the reply of a finished `PUT /v1/blob/...`. */
+    fun parseAck(text: String): Ack? {
+        try {
+            val o = JSONObject(text)
+            if (!o.optBoolean("ok", false)) return null
+            return Ack(o.optString("tier", ""), o.optInt("installs", 0), o.optInt("networks", 0))
+        } catch (_: JSONException) {
+            return null
+        }
+    }
+
+    /** The server's error code in words. Unknown codes are shown as they are. */
+    fun errorText(code: String, detail: String? = null): String = when {
+        code == "rate_limited" -> "Too many uploads from this phone or network. Try again later."
+        code == "hash_mismatch" -> "The server computed a different SHA-256, so it refused the file."
+        code == "size_mismatch" || code == "size_conflict" -> "The server disagrees about the file size."
+        code == "bad_magic" -> "The server did not recognise the file header."
+        code == "bad_gzip_or_size" -> "The server could not unpack the file."
+        code == "bad_ticket" -> "The upload permission expired. Start again."
+        code == "too_large" -> "The file is larger than the server accepts."
+        code == "revoked" -> "The server has withdrawn this file."
+        code == "partition_not_allowed" -> "The server does not accept this partition" + (detail?.let { ": $it" } ?: ".")
+        code.startsWith("http_5") ->
+            "The server stopped while handling the file. On Cloudflare's free plan a large file can pass its CPU limit."
+        else -> "The server refused it: $code."
+    }
+}

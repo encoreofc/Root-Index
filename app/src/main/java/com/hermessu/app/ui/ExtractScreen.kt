@@ -67,6 +67,7 @@ import com.hermessu.app.data.extract.PartitionCatalog.Preset
 import com.hermessu.app.data.extract.PartitionExtractor.Item
 import com.hermessu.app.data.extract.PartitionExtractor.Outcome
 import com.hermessu.app.data.extract.PartitionExtractor.Phase
+import com.hermessu.app.data.server.Contribute
 
 /**
  * Extract: read partitions of this phone out to files, through root.
@@ -750,6 +751,11 @@ private fun FinishedView(vm: ExtractViewModel, s: ExtractViewModel.Session.Finis
                     ResultRow(item, verified = vm.verify, onCopy = item.sha256?.let { sha -> { clipboard.setText(AnnotatedString(sha)) } })
                 }
             }
+        }
+        val shareable = vm.shareableCount()
+        if (shareable > 0 || vm.contribute !is Contribute.State.Idle) {
+            Section("Share")
+            ContributeCard(vm.contribute, shareable, onShare = { vm.shareBootFiles() })
         }
         PrimaryButton("Done", I.Check) { vm.dismissResult() }
     }

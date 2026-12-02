@@ -1,0 +1,245 @@
+package com.hermessu.app.data.server
+
+import android.content.Context
+import com.hermessu.app.data.device.BootImageKind
+import com.hermessu.app.data.device.BootState
+import com.hermessu.app.data.device.DeviceIdentity
+import com.hermessu.app.data.extract.PartitionCatalog
+import com.hermessu.app.data.extract.PartitionExtractor
+import com.hermessu.app.data.su.RootShell
+import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
+import java.security.MessageDigest
+import java.util.concurrent.TimeUnit
+import java.util.zip.GZIPOutputStream
+
+/**
+ * Shares the boot-chain files that were just extracted with the RootIndex server. Blocking: call from a
+ * background thread. Nothing here is started without the person pressing the button.
+ *
+ * Every file goes through the same gate before the server hears about it:
+ *  1. it is read again through `su` and must hash to exactly what the extraction recorded,
+ *  2. it must start with the header bytes its partition has,
+ *  3. a vbmeta image must still have its flags at 0 (the manufacturer's file, not one prepared for rooting),
+ *  4. a boot, init_boot or recovery image must be recognised as stock: one that already carries Magisk or
+ *     KernelSU is never sent, and one that cannot be unpacked is not sent either.
+ * Only then is it compressed, announced with `POST /v1/report` and, when the server asks for it, uploaded.
+ *
+ * The files are read through root, not straight from storage: root wrote them, and an app cannot count on
+ * being allowed to read a file another uid created on shared storage. The working copies live in the app's
+ * private cache and are deleted at the end, whatever happens.
+ */
+object Contribute {
+
+    sealed interface State {
+        data object Idle : State
+        data class Working(val text: String) : State
+        data class Done(val results: List<Result>) : State
+        data class Failed(val message: String) : State
+    }
+
+    enum class Outcome { UPLOADED, ALREADY_HAVE, ALREADY_COUNTED, SKIPPED, FAILED }
+
+    class Result(val node: String, val outcome: Outcome, val note: String)
+
+    private class Staged(val pick: UploadRules.Picked, val gzip: File)
+
+    fun run(
+        context: Context,
+        api: ApiClient,
+        identity: DeviceIdentity,
+        folder: String,
+        items: List<PartitionExtractor.Item>,
+        activeSlot: String,
+        onStep: (String) -> Unit
+    ): State {
+        if (!identity.usable) {
+            return State.Failed("This phone's build details could not be read: no fingerprint or model.")
+        }
+        if (!identity.hasDigest) {
+            return State.Failed(
+                "This phone does not show its vbmeta digest, so its files cannot be filed under one exact build. " +
+                    "Nothing was sent."
+            )
+        }
+        val selection = UploadRules.pick(items, activeSlot)
+        val results = ArrayList<Result>()
+        for (s in selection.skipped) results += Result(s.node, Outcome.SKIPPED, s.reason)
+        if (selection.picked.isEmpty()) {
+            return if (results.isEmpty()) {
+                State.Failed("None of the saved files can be shared. Only the boot chain of the running slot can.")
+            } else {
+                State.Done(results)
+            }
+        }
+
+        val work = File(context.cacheDir, "contribute-${System.nanoTime()}")
+        work.deleteRecursively()
+        if (!work.mkdirs()) return State.Failed("The app's private folder could not be used.")
+        try {
+            // 1. Read, check and compress each file. Nothing has been sent yet.
+            val staged = ArrayList<Staged>()
+            for ((i, pick) in selection.picked.withIndex()) {
+                onStep("Checking ${pick.node} (${i + 1} of ${selection.picked.size})")
+                val path = "$folder/${PartitionCatalog.safeName(pick.node)}.img"
+                val why = stage(context, pick, path, work, staged)
+                if (why != null) results += Result(pick.node, Outcome.SKIPPED, why)
+            }
+            if (staged.isEmpty()) return State.Done(results)
+
+            // 2. Tell the server what there is. It answers, per file, whether it wants the bytes.
+            onStep("Telling the server")
+            val declared = staged.map { UploadRules.Declared(it.pick.part, it.pick.sha256, it.pick.size) }
+            val body = UploadRules.reportJson(identity, declared)
+            val answers = when (val reply = api.post("/v1/report", body)) {
+                is ApiClient.Reply.Ok -> UploadRules.parseReport(reply.body)
+                    ?: return State.Failed("The server's reply was not understood.")
+                is ApiClient.Reply.Error -> return State.Failed(UploadRules.errorText(reply.code, reply.detail))
+                is ApiClient.Reply.Offline -> return State.Failed("Could not reach the server: ${reply.reason}")
+            }
+
+            // 3. Send what it asked for.
+            for ((i, st) in staged.withIndex()) {
+                val node = st.pick.node
+                val answer = answers.firstOrNull { it.part == st.pick.part && it.sha256 == st.pick.sha256 }
+                results += when (answer?.status) {
+                    "have" -> Result(node, Outcome.ALREADY_HAVE, "The server already holds this file and it is confirmed.")
+                    "counted" -> Result(node, Outcome.ALREADY_COUNTED, "Your earlier upload of this file already counts.")
+                    "revoked" -> Result(node, Outcome.SKIPPED, "The server has withdrawn this file.")
+                    "upload" -> {
+                        val path = answer?.uploadPath
+                        if (path == null) {
+                            Result(node, Outcome.FAILED, "The server's reply had no upload address.")
+                        } else {
+                            onStep("Uploading ${st.pick.node} (${i + 1} of ${staged.size})")
+                            upload(api, node, path, st.gzip)
+                        }
+                    }
+                    else -> Result(node, Outcome.FAILED, "The server did not say what to do with this file.")
+                }
+            }
+            return State.Done(results)
+        } finally {
+            work.deleteRecursively()
+        }
+    }
+
+    private fun upload(api: ApiClient, node: String, path: String, gzip: File): Result =
+        when (val reply = api.putFile(path, gzip)) {
+            is ApiClient.Reply.Ok -> {
+                val ack = UploadRules.parseAck(reply.body)
+                if (ack == null) {
+                    Result(node, Outcome.FAILED, "The server's reply was not understood.")
+                } else {
+                    val phones = if (ack.installs == 1) "1 phone has" else "${ack.installs} phones have"
+                    val tier = if (ack.tier == "confirmed") "confirmed" else "unverified until more phones send the same file"
+                    Result(node, Outcome.UPLOADED, "Stored: $tier. $phones sent it.")
+                }
+            }
+            is ApiClient.Reply.Error -> Result(node, Outcome.FAILED, UploadRules.errorText(reply.code, reply.detail))
+            is ApiClient.Reply.Offline -> Result(node, Outcome.FAILED, "Could not reach the server: ${reply.reason}")
+        }
+
+    /**
+     * Runs one file through the gate. Returns null and adds it to [out] when it passed, or the reason it did
+     * not (shown to the person as "Skipped").
+     */
+    private fun stage(
+        context: Context,
+        pick: UploadRules.Picked,
+        path: String,
+        work: File,
+        out: MutableList<Staged>
+    ): String? {
+        val raw = File(work, "${pick.part}.raw")
+        val gzip = File(work, "${pick.part}.gz")
+
+        val copy = copyThroughRoot(path, raw)
+            ?: return "The saved file could not be read again."
+        if (copy.bytes != pick.size || copy.sha256 != pick.sha256) {
+            return "The saved file is no longer the one that was checked."
+        }
+        if (!UploadRules.magicMatches(pick.part, copy.head)) {
+            return "The file does not start with the header a ${pick.part} image has."
+        }
+        if (UploadRules.isVbmeta(pick.part) && !UploadRules.vbmetaFlagsClear(copy.head)) {
+            return "This vbmeta has been changed (verification flags are set), so it is not the manufacturer's file."
+        }
+        if (UploadRules.isRootPatchable(pick.part)) {
+            when (BootState.classify(context, raw)) {
+                BootImageKind.STOCK -> Unit
+                BootImageKind.PATCHED -> return "This image already carries a root tool. Only stock images are shared."
+                BootImageKind.UNKNOWN -> return "Could not tell whether this image is stock, so it is not shared."
+            }
+        }
+
+        try {
+            FileInputStream(raw).use { input ->
+                GZIPOutputStream(FileOutputStream(gzip), BUFFER).use { gz -> input.copyTo(gz, BUFFER) }
+            }
+        } catch (_: Exception) {
+            return "The file could not be compressed."
+        } finally {
+            raw.delete()
+        }
+        if (gzip.length() > UploadRules.MAX_GZIP) return "Compressed, the file is larger than the server accepts."
+        out += Staged(pick, gzip)
+        return null
+    }
+
+    private class Copied(val bytes: Long, val sha256: String, val head: ByteArray)
+
+    /**
+     * `cat` through su into [to], hashing as it goes. Null when su fails, the file is bigger than the server
+     * takes, or the stream ends badly. su's own messages go to the same stream, so a hash that does not match
+     * is the signal that something other than the file came through.
+     */
+    private fun copyThroughRoot(path: String, to: File): Copied? {
+        val process = try {
+            RootShell.command("cat ${PartitionExtractor.sh(path)} 2>/dev/null").start()
+        } catch (_: Exception) {
+            return null
+        }
+        val md = MessageDigest.getInstance("SHA-256")
+        val head = ByteArray(HEAD)
+        var headLen = 0
+        var total = 0L
+        try {
+            process.inputStream.use { input ->
+                FileOutputStream(to).use { file ->
+                    val buf = ByteArray(BUFFER)
+                    while (true) {
+                        val n = input.read(buf)
+                        if (n < 0) break
+                        file.write(buf, 0, n)
+                        md.update(buf, 0, n)
+                        if (headLen < HEAD) {
+                            val k = minOf(HEAD - headLen, n)
+                            System.arraycopy(buf, 0, head, headLen, k)
+                            headLen += k
+                        }
+                        total += n
+                        if (total > UploadRules.MAX_RAW) {
+                            process.destroyForcibly()
+                            return null
+                        }
+                    }
+                }
+            }
+            if (!process.waitFor(30L, TimeUnit.SECONDS)) {
+                process.destroyForcibly()
+                return null
+            }
+            if (process.exitValue() != 0) return null
+        } catch (_: Exception) {
+            process.destroyForcibly()
+            return null
+        }
+        val sha = md.digest().joinToString("") { "%02x".format(it) }
+        return Copied(total, sha, head.copyOf(headLen))
+    }
+
+    private const val BUFFER = 64 * 1024
+    private const val HEAD = 256
+}

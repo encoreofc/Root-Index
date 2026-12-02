@@ -17,6 +17,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.hermessu.app.data.extract.PartitionCatalog
+import com.hermessu.app.data.server.Contribute
 import com.hermessu.app.data.server.MatchResult
 import com.hermessu.app.data.server.MatchResult.Verdict
 import com.hermessu.app.data.server.ServerCheck
@@ -118,4 +119,81 @@ private fun tierText(im: MatchResult.Image): String {
     val phones = if (im.installs == 1) "1 phone" else "${im.installs} phones"
     val base = if (im.confirmed) "confirmed by $phones" else "unverified, $phones"
     return if (im.conflict) "$base, a different copy exists" else base
+}
+
+/**
+ * Shown on the result screen after an extraction: offers the boot-chain files that were just saved to the
+ * RootIndex database. Nothing is sent until the button is pressed. The card says what is sent and what is
+ * checked first; afterwards it lists, per file, what happened, in words with a coloured dot.
+ */
+@Composable
+fun ContributeCard(state: Contribute.State, count: Int, onShare: () -> Unit) {
+    Panel {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("SERVER DATABASE", style = T.section)
+            when (state) {
+                Contribute.State.Idle -> {
+                    Text(
+                        "Share $count boot file(s) from the running slot, so anyone with the same build can " +
+                            "download them. Each file is read again and checked first. A file that already " +
+                            "carries a root tool, or has been changed, is never sent.",
+                        style = T.small
+                    )
+                    Text(
+                        "Sent: the compressed file, its SHA-256, and this phone's build details " +
+                            "(fingerprint, vbmeta digest, model). Not sent: IMEI, serial number, accounts, " +
+                            "location, or any other partition.",
+                        style = T.small
+                    )
+                    PrimaryButton("Share boot files", I.Upload) { onShare() }
+                }
+                is Contribute.State.Working -> Row(verticalAlignment = Alignment.CenterVertically) {
+                    CircularProgressIndicator(Modifier.size(20.dp), color = C.ink, strokeWidth = 2.dp)
+                    Spacer(Modifier.width(12.dp))
+                    Text(state.text, style = T.body)
+                }
+                is Contribute.State.Failed -> {
+                    Text(state.message, style = T.small)
+                    GhostButton("Try again", onClick = onShare)
+                }
+                is Contribute.State.Done -> {
+                    val sent = state.results.count { it.outcome == Contribute.Outcome.UPLOADED }
+                    val failed = state.results.count { it.outcome == Contribute.Outcome.FAILED }
+                    Text(
+                        when {
+                            failed > 0 -> "$failed could not be sent"
+                            sent > 0 -> "$sent uploaded"
+                            else -> "Nothing needed to be sent"
+                        },
+                        style = T.h2
+                    )
+                    state.results.forEach { r ->
+                        Row(verticalAlignment = Alignment.Top) {
+                            Column(Modifier.weight(1f)) {
+                                Text(r.node, style = T.body)
+                                Text(r.note, style = T.small)
+                            }
+                            Spacer(Modifier.width(10.dp))
+                            Tag(outcomeWord(r.outcome), outcomeTint(r.outcome))
+                        }
+                    }
+                    if (failed > 0) GhostButton("Try again", onClick = onShare)
+                }
+            }
+        }
+    }
+}
+
+private fun outcomeWord(o: Contribute.Outcome): String = when (o) {
+    Contribute.Outcome.UPLOADED -> "Uploaded"
+    Contribute.Outcome.ALREADY_HAVE -> "Already stored"
+    Contribute.Outcome.ALREADY_COUNTED -> "Already counted"
+    Contribute.Outcome.SKIPPED -> "Not shared"
+    Contribute.Outcome.FAILED -> "Failed"
+}
+
+private fun outcomeTint(o: Contribute.Outcome): Color = when (o) {
+    Contribute.Outcome.UPLOADED, Contribute.Outcome.ALREADY_HAVE, Contribute.Outcome.ALREADY_COUNTED -> C.ok
+    Contribute.Outcome.SKIPPED -> C.mixed
+    Contribute.Outcome.FAILED -> C.bad
 }

@@ -2,7 +2,10 @@ package com.hermessu.app.data.server
 
 import android.content.SharedPreferences
 import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.FileInputStream
 import java.io.InputStream
+import java.io.OutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 
@@ -32,11 +35,22 @@ class ApiClient(
     }
 
     /** Public, no sign-in: `/v1/health`, `/v1/stats`, `/v1/match?...`. */
-    fun get(path: String): Reply = call("GET", path, null, null, null)
+    fun get(path: String): Reply = call("GET", path, null, null, READ_MS)
 
     /** Needs the install token; it is fetched first if there is none yet. */
     fun post(path: String, json: String): Reply =
-        authorized("POST", path, json.toByteArray(Charsets.UTF_8), "application/json")
+        authorized("POST", path, bytes(json.toByteArray(Charsets.UTF_8), "application/json"), READ_MS)
+
+    /**
+     * Sends [file] as the body of a PUT (a gzip file, for an upload). Same token handling as [post]. The
+     * wait for the answer is longer: the server unpacks, hashes and stores the file before it replies.
+     */
+    fun putFile(path: String, file: File): Reply {
+        val payload = Payload(file.length(), "application/gzip") { out ->
+            FileInputStream(file).use { it.copyTo(out, 64 * 1024) }
+        }
+        return authorized("PUT", path, payload, UPLOAD_READ_MS)
+    }
 
     /** The stored token, or a newly registered one. [Reply.Ok.body] is the token. */
     fun ensureToken(): Reply {
@@ -51,7 +65,7 @@ class ApiClient(
     }
 
     private fun register(): Reply {
-        val r = call("POST", "/v1/register", ByteArray(0), null, null)
+        val r = call("POST", "/v1/register", bytes(ByteArray(0), null), null, READ_MS)
         if (r !is Reply.Ok) return r
         val token = ServerProtocol.parseRegister(r.body)
             ?: return Reply.Offline("The server's registration reply was not understood")
@@ -59,34 +73,39 @@ class ApiClient(
         return Reply.Ok(r.status, token)
     }
 
-    private fun authorized(method: String, path: String, body: ByteArray?, type: String?): Reply {
+    /** What is sent as the body: how long it is, its content type, and how to write it to the connection. */
+    private class Payload(val length: Long, val type: String?, val write: (OutputStream) -> Unit)
+
+    private fun bytes(data: ByteArray, type: String?) = Payload(data.size.toLong(), type) { it.write(data) }
+
+    private fun authorized(method: String, path: String, payload: Payload, readMs: Int): Reply {
         var first = ensureToken()
         if (first !is Reply.Ok) return first
-        var reply = call(method, path, body, type, first.body)
+        var reply = call(method, path, payload, first.body, readMs)
         if (reply is Reply.Error && reply.status == 401) {
             forgetToken()
             first = ensureToken()
             if (first !is Reply.Ok) return first
-            reply = call(method, path, body, type, first.body)
+            reply = call(method, path, payload, first.body, readMs)
         }
         return reply
     }
 
-    private fun call(method: String, path: String, body: ByteArray?, type: String?, token: String?): Reply {
+    private fun call(method: String, path: String, payload: Payload?, token: String?, readMs: Int): Reply {
         var conn: HttpURLConnection? = null
         return try {
             conn = URL(baseUrl + path).openConnection() as HttpURLConnection
             conn.requestMethod = method
             conn.connectTimeout = CONNECT_MS
-            conn.readTimeout = READ_MS
+            conn.readTimeout = readMs
             conn.setRequestProperty("Accept", "application/json")
             conn.setRequestProperty("User-Agent", "RootIndex-App")
             if (token != null) conn.setRequestProperty("Authorization", "Bearer $token")
-            if (body != null) {
+            if (payload != null) {
                 conn.doOutput = true
-                if (type != null) conn.setRequestProperty("Content-Type", type)
-                conn.setFixedLengthStreamingMode(body.size)
-                conn.outputStream.use { it.write(body) }
+                if (payload.type != null) conn.setRequestProperty("Content-Type", payload.type)
+                conn.setFixedLengthStreamingMode(payload.length)
+                conn.outputStream.use { payload.write(it) }
             }
             val status = conn.responseCode
             val stream = if (status in 200..299) conn.inputStream else conn.errorStream
@@ -123,6 +142,7 @@ class ApiClient(
         const val KEY_TOKEN = "token"
         const val CONNECT_MS = 10_000
         const val READ_MS = 30_000
+        const val UPLOAD_READ_MS = 180_000
         const val MAX_REPLY_BYTES = 256 * 1024
     }
 }

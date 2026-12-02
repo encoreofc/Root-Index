@@ -15,7 +15,9 @@ import com.hermessu.app.data.extract.PartitionCatalog.Preset
 import com.hermessu.app.data.device.DeviceIdentity
 import com.hermessu.app.data.extract.PartitionExtractor
 import com.hermessu.app.data.server.ApiClient
+import com.hermessu.app.data.server.Contribute
 import com.hermessu.app.data.server.ServerCheck
+import com.hermessu.app.data.server.UploadRules
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -80,6 +82,10 @@ class ExtractViewModel(app: Application) : AndroidViewModel(app) {
 
     /** What the server said about this phone's build; only asked when the person presses the button. */
     var server by mutableStateOf<ServerCheck.State>(ServerCheck.State.Idle)
+        private set
+
+    /** Sharing the boot files that were just saved. Only starts when the person presses the button. */
+    var contribute by mutableStateOf<Contribute.State>(Contribute.State.Idle)
         private set
 
     private val lock = Any()
@@ -184,6 +190,40 @@ class ExtractViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    private fun activeSlotNow(): String = (scan as? ScanState.Ready)?.scan?.activeSlot.orEmpty()
+
+    /** How many of the files just saved could be shared. 0 hides the share card. */
+    fun shareableCount(): Int {
+        val finished = session as? Session.Finished ?: return 0
+        return UploadRules.pick(finished.items, activeSlotNow()).picked.size
+    }
+
+    /**
+     * Checks the boot-chain files that were just saved (stock only, running slot only) and sends the ones
+     * the server asks for. Needs the build details of this phone, including its vbmeta digest.
+     */
+    fun shareBootFiles() {
+        val finished = session as? Session.Finished ?: return
+        if (contribute is Contribute.State.Working) return
+        val slot = activeSlotNow()
+        contribute = Contribute.State.Working("Preparing")
+        viewModelScope.launch {
+            contribute = withContext(Dispatchers.IO) {
+                val app = getApplication<Application>()
+                val prefs = app.getSharedPreferences("hermessu_server", Context.MODE_PRIVATE)
+                Contribute.run(
+                    context = app,
+                    api = ApiClient(prefs),
+                    identity = DeviceIdentity.readThisPhone(),
+                    folder = finished.folder,
+                    items = finished.items,
+                    activeSlot = slot,
+                    onStep = { text -> contribute = Contribute.State.Working(text) }
+                )
+            }
+        }
+    }
+
     // ───────────────────────────── running ─────────────────────────────
 
     fun start() {
@@ -202,6 +242,7 @@ class ExtractViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         notice = null
+        contribute = Contribute.State.Idle
 
         val now = System.currentTimeMillis()
         val model = Build.MODEL.orEmpty()
@@ -267,6 +308,7 @@ class ExtractViewModel(app: Application) : AndroidViewModel(app) {
     /** Leaves the result screen and reads the table again, since free space has changed. */
     fun dismissResult() {
         session = Session.Idle
+        if (contribute !is Contribute.State.Working) contribute = Contribute.State.Idle
         refresh()
     }
 

@@ -25,6 +25,16 @@
 - `MainViewModel.kt` ১৪৯৭ → প্রায় ১০০০ লাইন।
 - **পরের ধাপ:** Terminal-এর `terminalFastboot`/`terminalAdb` আর cable flow (Unlock/BootImage/Patch/Flash/vbmeta/BootOnce/Verify) আরও ছোট ভাগে; তারপর চেপে যাওয়া `catch`।
 
+## Step 21–22 — সার্ভার: Check this phone + boot ফাইল শেয়ার (২ ডিসেম্বর ২০২৬)
+**kotlinc/gradle ছিল না: Kotlin compile হয়নি, CI-তে প্রথম যাচাই।** Worker (`hermessu`, Turso + R2) ডেপলয় করা ও টেস্ট করা; অ্যাপ শুধু তার সাথে কথা বলে, Turso-তে সরাসরি নয়।
+- **Step 21 (Check this phone):** `data/server/{ServerProtocol,ApiClient,MatchResult,ServerCheck}.kt`, `ui/ServerCard.kt`। Extract ট্যাবে "SERVER DATABASE" কার্ড; বোতাম চাপলে তবেই `/v1/match` যায় (শুধু fingerprint, vbmeta digest, brand, model)।
+- **Step 22 (শেয়ার):** `UploadRules.kt` (Worker-এর allow-list-এর হুবহু কপি, pick, report JSON, উত্তর পড়া), `Contribute.kt` (পুরো ফ্লো), `ApiClient.putFile`, `ExtractViewModel.shareBootFiles()`, `ContributeCard` (Extract-এর ফলাফল পর্দায়, "Done"-এর ওপরে)।
+- **নিয়ম:** শুধু Boot chain (boot, init_boot, vendor_boot, vendor_kernel_boot, recovery, dtbo, vbmeta*), শুধু চালু slot, শুধু `Outcome.OK` কপি। Identity/calibration/userdata কখনো না। vbmeta digest না থাকলে কিছুই যায় না।
+- **আপলোডের আগে প্রতিটা ফাইলের গেট:** (১) `su cat` দিয়ে আবার পড়ে SHA-256 ও সাইজ এক্সট্রাক্টের রেকর্ডের সাথে মেলানো, (২) header magic, (৩) vbmeta-র flags (offset 120) 0 হতে হবে, (৪) boot/init_boot/recovery-তে `BootState.classify` STOCK হতে হবে (PATCHED বা UNKNOWN হলে পাঠায় না)। তারপর gzip, `POST /v1/report`, সার্ভার `upload` বললে `PUT`।
+- **কেন `su cat`:** root-এর লেখা ফাইল অ্যাপ সরাসরি পড়তে পারবে কিনা নিশ্চিত নয়। কাজের কপি অ্যাপের private cache-এ, শেষে মোছা হয়।
+- **অযাচাইকৃত:** (১) ফ্রি Workers প্ল্যানের CPU সীমায় বড় ইমেজ (৬৪ MB+) আটকাতে পারে; তখন `http_5xx` আসবে, কার্ড সেটা লিখে দেখায়। (২) `libbootimg.so` (magiskboot) দিয়ে stock-চেক আসল ফোনে চলেনি। (৩) পুরো Kotlin compile।
+- **ডাটাবেসে টেস্ট রেকর্ড:** `TestPhone` নামের একটা build আছে, আসল পরীক্ষা শেষে মুছতে হবে।
+
 ## Step 20 — Extract ট্যাব: পার্টিশন বের করা (২ ডিসেম্বর ২০২৬)
 **kotlinc/gradle ছিল না: compile হয়নি, CI-তে প্রথম যাচাই।**
 - নতুন ট্যাব `RootTab.EXTRACT` (Modules আর Terminal-এর মাঝে)। ট্যাব এখন ৬টা: `BottomNav` পর্দার প্রস্থ দেখে তিন মাপে (`NavFit`: ROOMY/SNUG/TIGHT) আঁটে, খোলা ট্যাবের লেখা দরকারে কাটা যায় (`weight(1f, fill = false)`)।
