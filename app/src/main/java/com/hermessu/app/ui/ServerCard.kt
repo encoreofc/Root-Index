@@ -17,6 +17,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.hermessu.app.data.extract.PartitionCatalog
+import com.hermessu.app.data.server.BlobDownload
 import com.hermessu.app.data.server.Contribute
 import com.hermessu.app.data.server.MatchResult
 import com.hermessu.app.data.server.MatchResult.Verdict
@@ -28,7 +29,12 @@ import com.hermessu.app.data.server.ServerCheck
  * The answer is always written out in words; the border colour only backs it up.
  */
 @Composable
-fun ServerCard(state: ServerCheck.State, onCheck: () -> Unit) {
+fun ServerCard(
+    state: ServerCheck.State,
+    download: BlobDownload.State,
+    onCheck: () -> Unit,
+    onDownload: (MatchResult.Image) -> Unit
+) {
     val tint: Color? = if (state is ServerCheck.State.Done) verdictTint(state.match.verdict) else null
     Panel(tint = tint) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -37,6 +43,7 @@ fun ServerCard(state: ServerCheck.State, onCheck: () -> Unit) {
                 ServerCheck.State.Idle -> {
                     Text(
                         "Ask the RootIndex server whether files for this exact build are already stored. " +
+                            "If they are, you can download them here, no root needed. " +
                             "Only the build details are sent, nothing from your storage.",
                         style = T.small
                     )
@@ -51,25 +58,54 @@ fun ServerCard(state: ServerCheck.State, onCheck: () -> Unit) {
                     Text(state.message, style = T.small)
                     GhostButton("Try again", onClick = onCheck)
                 }
-                is ServerCheck.State.Done -> DoneBody(state, onCheck)
+                is ServerCheck.State.Done -> DoneBody(state, download, onCheck, onDownload)
             }
         }
     }
 }
 
 @Composable
-private fun DoneBody(state: ServerCheck.State.Done, onCheck: () -> Unit) {
+private fun DoneBody(
+    state: ServerCheck.State.Done,
+    download: BlobDownload.State,
+    onCheck: () -> Unit,
+    onDownload: (MatchResult.Image) -> Unit
+) {
     val id = state.identity
     val match = state.match
 
     Text(headline(match.verdict), style = T.h2)
     Text(explain(match, id.hasDigest), style = T.small)
 
-    match.exact?.images?.forEach { im ->
+    val busy = download is BlobDownload.State.Working
+    val images = match.exact?.images.orEmpty()
+    images.forEach { im ->
         Text(
             "${im.part} · ${PartitionCatalog.formatSize(im.size)} · ${tierText(im)}",
             style = T.mono
         )
+        GhostButton(
+            if (im.conflict && !im.recommended) "Download ${im.part}.img (less common copy)" else "Download ${im.part}.img",
+            enabled = !busy
+        ) { onDownload(im) }
+    }
+    if (images.any { !it.confirmed }) {
+        Text(
+            "Unverified means only one phone has sent that file so far. Flash it only if you can put the original back.",
+            style = T.small
+        )
+    }
+    when (download) {
+        is BlobDownload.State.Working -> Row(verticalAlignment = Alignment.CenterVertically) {
+            CircularProgressIndicator(Modifier.size(20.dp), color = C.ink, strokeWidth = 2.dp)
+            Spacer(Modifier.width(12.dp))
+            Text(download.text, style = T.body)
+        }
+        is BlobDownload.State.Done ->
+            Text("Saved ${download.name}. Its SHA-256 matches the database.", style = T.small.copy(color = C.ok))
+        is BlobDownload.State.Failed ->
+            Text("${download.part}: ${download.message}", style = T.small.copy(color = C.bad))
+        BlobDownload.State.Idle -> Unit
     }
 
     Hairline()

@@ -35,6 +35,14 @@
 - **অযাচাইকৃত:** (১) ফ্রি Workers প্ল্যানের CPU সীমায় বড় ইমেজ (৬৪ MB+) আটকাতে পারে; তখন `http_5xx` আসবে, কার্ড সেটা লিখে দেখায়। (২) `libbootimg.so` (magiskboot) দিয়ে stock-চেক আসল ফোনে চলেনি। (৩) পুরো Kotlin compile।
 - **ডাটাবেসে টেস্ট রেকর্ড:** `TestPhone` নামের একটা build আছে, আসল পরীক্ষা শেষে মুছতে হবে।
 
+## Step 23 — root ছাড়া ডাউনলোড (২ ডিসেম্বর ২০২৬)
+**kotlinc/gradle ছিল না: compile হয়নি, CI-তে প্রথম যাচাই।**
+- কারণ: root-ছাড়া ফোনে Extract ট্যাব শুধু "Root is not available here" দেখাত, সার্ভার কার্ড পিকারের ভেতরে থাকায় দেখা যেত না। এখন `NoRoot` ও `Failed` অবস্থাতেও `ServerCard` আসে।
+- `data/server/BlobDownload.kt`: exact match-এর ফাইল `GET /v1/blob/<sha256>` (gzip) নামিয়ে অ্যাপ নিজে আনজিপ করে, প্রতি বাইট হ্যাশ করে; সাইজ ও SHA-256 ডাটাবেসের তালিকার সাথে হুবহু না মিললে সেভ করা ডকুমেন্ট মুছে দেয়। কোনো storage permission নেই: `ActivityResultContracts.CreateDocument` ("save as" ডায়ালগ) দিয়ে ব্যবহারকারী জায়গা বাছে, ফাইলের নাম `<part>.img`।
+- কার্ডে শুধু exact build-এর ফাইলে Download বোতাম (same fingerprint বা অন্য build-এর ফাইল নামানো যায় না)। unverified ফাইলে সতর্কতা লেখা; conflict-এ "less common copy" লেবেল।
+- ফ্ল্যাশ ধাপে `BootSource.DATABASE` যোগ করা এখনো বাকি (নামানো ফাইল এখন হাতে বেছে দিতে হয়)।
+- `BlobDownloadTest`: আসল gzip দিয়ে ৮টা টেস্ট (ঠিক, upper-case hash, hash ভুল, ছোট, বড়, gzip নয়, কাটা, বর্ণনা)।
+
 ## Step 20 — Extract ট্যাব: পার্টিশন বের করা (২ ডিসেম্বর ২০২৬)
 **kotlinc/gradle ছিল না: compile হয়নি, CI-তে প্রথম যাচাই।**
 - নতুন ট্যাব `RootTab.EXTRACT` (Modules আর Terminal-এর মাঝে)। ট্যাব এখন ৬টা: `BottomNav` পর্দার প্রস্থ দেখে তিন মাপে (`NavFit`: ROOMY/SNUG/TIGHT) আঁটে, খোলা ট্যাবের লেখা দরকারে কাটা যায় (`weight(1f, fill = false)`)।

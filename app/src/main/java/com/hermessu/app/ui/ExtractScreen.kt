@@ -1,5 +1,7 @@
 package com.hermessu.app.ui
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -68,6 +70,7 @@ import com.hermessu.app.data.extract.PartitionExtractor.Item
 import com.hermessu.app.data.extract.PartitionExtractor.Outcome
 import com.hermessu.app.data.extract.PartitionExtractor.Phase
 import com.hermessu.app.data.server.Contribute
+import com.hermessu.app.data.server.MatchResult
 
 /**
  * Extract: read partitions of this phone out to files, through root.
@@ -80,6 +83,17 @@ import com.hermessu.app.data.server.Contribute
  */
 @Composable
 fun ExtractScreen(vm: ExtractViewModel) {
+    // A download is saved where the person chooses, through the system "save as" dialog: no storage permission.
+    var pendingImage by remember { mutableStateOf<MatchResult.Image?>(null) }
+    val saver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+        val image = pendingImage
+        pendingImage = null
+        if (uri != null && image != null) vm.downloadFile(image, uri)
+    }
+    val onDownload: (MatchResult.Image) -> Unit = { image ->
+        pendingImage = image
+        saver.launch(image.part + ".img")
+    }
     Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
         ScreenTitle("Extract", "Read partitions from this phone")
         Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -95,19 +109,32 @@ fun ExtractScreen(vm: ExtractViewModel) {
                         CircularProgressIndicator(color = C.ink)
                         Text("Reading the partition table", style = T.body)
                     }
-                    is ExtractViewModel.ScanState.NoRoot -> Unavailable(
-                        title = "Root is not available here",
-                        detail = "Extract reads partitions through su. Temporary root is enough.",
-                        extra = s.detail,
-                        onRetry = { vm.refresh() }
-                    )
-                    is ExtractViewModel.ScanState.Failed -> Unavailable(
-                        title = "The partition table could not be read",
-                        detail = s.reason,
-                        extra = null,
-                        onRetry = { vm.refresh() }
-                    )
-                    is ExtractViewModel.ScanState.Ready -> PickerView(vm, s.scan)
+                    is ExtractViewModel.ScanState.NoRoot -> Column(
+                        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Unavailable(
+                            title = "Root is not available here",
+                            detail = "Extract reads partitions through su. Temporary root is enough. " +
+                                "Without root you can still download files from the database below.",
+                            extra = s.detail,
+                            onRetry = { vm.refresh() }
+                        )
+                        ServerCard(vm.server, vm.download, onCheck = { vm.checkServer() }, onDownload = onDownload)
+                    }
+                    is ExtractViewModel.ScanState.Failed -> Column(
+                        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Unavailable(
+                            title = "The partition table could not be read",
+                            detail = s.reason,
+                            extra = null,
+                            onRetry = { vm.refresh() }
+                        )
+                        ServerCard(vm.server, vm.download, onCheck = { vm.checkServer() }, onDownload = onDownload)
+                    }
+                    is ExtractViewModel.ScanState.Ready -> PickerView(vm, s.scan, onDownload)
                 }
             }
         }
@@ -135,7 +162,7 @@ private fun Unavailable(title: String, detail: String, extra: String?, onRetry: 
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun PickerView(vm: ExtractViewModel, scan: PartitionCatalog.Scan) {
+private fun PickerView(vm: ExtractViewModel, scan: PartitionCatalog.Scan, onDownload: (MatchResult.Image) -> Unit) {
     val list = vm.visible()
     val selected = vm.selected
     val count = list.count { it.node in selected }
@@ -159,7 +186,9 @@ private fun PickerView(vm: ExtractViewModel, scan: PartitionCatalog.Scan) {
         ) {
             item(key = "readout") { Readout(scan, list, onRefresh = { vm.refresh() }) }
 
-            item(key = "server") { ServerCard(vm.server, onCheck = { vm.checkServer() }) }
+            item(key = "server") {
+                ServerCard(vm.server, vm.download, onCheck = { vm.checkServer() }, onDownload = onDownload)
+            }
 
             item(key = "selection") {
                 SelectionCard(

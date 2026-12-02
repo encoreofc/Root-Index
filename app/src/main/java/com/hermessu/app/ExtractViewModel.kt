@@ -2,6 +2,7 @@ package com.hermessu.app
 
 import android.app.Application
 import android.content.Context
+import android.net.Uri
 import android.os.Build
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -15,7 +16,9 @@ import com.hermessu.app.data.extract.PartitionCatalog.Preset
 import com.hermessu.app.data.device.DeviceIdentity
 import com.hermessu.app.data.extract.PartitionExtractor
 import com.hermessu.app.data.server.ApiClient
+import com.hermessu.app.data.server.BlobDownload
 import com.hermessu.app.data.server.Contribute
+import com.hermessu.app.data.server.MatchResult
 import com.hermessu.app.data.server.ServerCheck
 import com.hermessu.app.data.server.UploadRules
 import kotlinx.coroutines.CancellationException
@@ -82,6 +85,10 @@ class ExtractViewModel(app: Application) : AndroidViewModel(app) {
 
     /** What the server said about this phone's build; only asked when the person presses the button. */
     var server by mutableStateOf<ServerCheck.State>(ServerCheck.State.Idle)
+        private set
+
+    /** A file being saved from the server's list. Works on a phone without root. */
+    var download by mutableStateOf<BlobDownload.State>(BlobDownload.State.Idle)
         private set
 
     /** Sharing the boot files that were just saved. Only starts when the person presses the button. */
@@ -186,6 +193,26 @@ class ExtractViewModel(app: Application) : AndroidViewModel(app) {
                 val prefs = getApplication<Application>().getSharedPreferences("hermessu_server", Context.MODE_PRIVATE)
                 val api = ApiClient(prefs)
                 ServerCheck.run(DeviceIdentity.readThisPhone()) { path -> api.get(path) }
+            }
+        }
+    }
+
+    /** Saves [image] from the server into the document [target] the person created; checked against its SHA-256. */
+    fun downloadFile(image: MatchResult.Image, target: Uri) {
+        if (download is BlobDownload.State.Working) return
+        download = BlobDownload.State.Working(image.part, "Downloading ${image.part}.img")
+        viewModelScope.launch {
+            download = withContext(Dispatchers.IO) {
+                var reported = 0L
+                BlobDownload.run(getApplication<Application>(), image, target) { bytes ->
+                    if (bytes - reported >= REPORT_EVERY) {
+                        reported = bytes
+                        download = BlobDownload.State.Working(
+                            image.part,
+                            "Downloading ${image.part}.img: ${PartitionCatalog.formatSize(bytes)} of ${PartitionCatalog.formatSize(image.size)}"
+                        )
+                    }
+                }
             }
         }
     }
@@ -328,5 +355,8 @@ class ExtractViewModel(app: Application) : AndroidViewModel(app) {
     private companion object {
         /** Room left over after the files, same as the screen's own free-space check. */
         const val MARGIN = 64L * 1024 * 1024
+
+        /** How many bytes pass between two progress updates of a download. */
+        const val REPORT_EVERY = 1024L * 1024
     }
 }
