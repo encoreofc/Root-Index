@@ -35,6 +35,14 @@
 - **অযাচাইকৃত:** (১) ফ্রি Workers প্ল্যানের CPU সীমায় বড় ইমেজ (৬৪ MB+) আটকাতে পারে; তখন `http_5xx` আসবে, কার্ড সেটা লিখে দেখায়। (২) `libbootimg.so` (magiskboot) দিয়ে stock-চেক আসল ফোনে চলেনি। (৩) পুরো Kotlin compile।
 - **ডাটাবেসে টেস্ট রেকর্ড:** `TestPhone` নামের একটা build আছে, আসল পরীক্ষা শেষে মুছতে হবে।
 
+## Step 24 — সরাসরি লাইভ শেয়ার (পার্টিশন থেকে, কিছু সেভ না করে) (২ ডিসেম্বর ২০২৬)
+**kotlinc/gradle ছিল না: compile হয়নি, CI-তে প্রথম যাচাই।** Worker বদলায়নি।
+- Extract-এর picker-এ (সার্ভার কার্ডের নিচে) "Share from this phone" কার্ড। চালু slot-এর Boot chain পার্টিশন `su cat` দিয়ে সরাসরি অ্যাপের private cache-এ পড়ে, গেট পার করে, gzip করে আপলোড করে; Download ফোল্ডারে কিছু লেখা হয় না, শেষে cache মোছা হয়। নতুন কোড: `UploadRules.pickLive`, `Contribute.runLive`, `ExtractViewModel.shareLive/clearShare/liveShareableCount`, `ContributeCard(live=true, onClose=...)`।
+- গেট আগের মতোই (হুবহু একই `checkAndPack`): header magic, vbmeta flags 0, boot/init_boot/recovery-তে STOCK, সাইজ। বাড়তি: পাথ `/dev/block/` দিয়ে শুরু না হলে বা `..` থাকলে পড়েই না; পড়া বাইট সংখ্যা পার্টিশন-টেবিলের সাইজের সাথে হুবহু না মিললে পাঠায় না।
+- `Contribute.run` ভেঙে `identityProblem`, `send`, `checkAndPack` আলাদা হয়েছে (আচরণ একই)। `AppBusy`-তে শেয়ার চলার সময় "sharing boot files" দেখায়, তাই আপলোডের মাঝে update ইনস্টল হয় না।
+- Temp root: কোনো আলাদা কোড নেই। অ্যাপ শুধু `su -c` চালায়, তাই KernelSU/Magisk/APatch বা অন্য যেকোনো অ্যাপ su দিলেই চলে। **অযাচাইকৃত:** temp root-এ su-র SELinux context ব্লক ডিভাইস পড়তে দেয় কিনা আসল ফোনে চলেনি; না দিলে কার্ডে "could not be read through su" আসবে।
+- নতুন টেস্ট: `UploadRulesTest`-এ ৫টা (`livePick...`)।
+
 ## Step 23 — root ছাড়া ডাউনলোড (২ ডিসেম্বর ২০২৬)
 **kotlinc/gradle ছিল না: compile হয়নি, CI-তে প্রথম যাচাই।**
 - কারণ: root-ছাড়া ফোনে Extract ট্যাব শুধু "Root is not available here" দেখাত, সার্ভার কার্ড পিকারের ভেতরে থাকায় দেখা যেত না। এখন `NoRoot` ও `Failed` অবস্থাতেও `ServerCard` আসে।

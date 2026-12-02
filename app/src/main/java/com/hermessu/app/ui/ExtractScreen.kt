@@ -170,6 +170,8 @@ private fun PickerView(vm: ExtractViewModel, scan: PartitionCatalog.Scan, onDown
     val free = scan.freeBytes
     val over = free != null && bytes + MARGIN > free
     val haptics = LocalHaptics.current
+    val liveCount = vm.liveShareableCount()
+    val showLive = liveCount > 0 || vm.contribute !is Contribute.State.Idle
 
     // User data is huge and personal: ask once before anything puts it on the list.
     var dataAck by rememberSaveable { mutableStateOf(false) }
@@ -188,6 +190,18 @@ private fun PickerView(vm: ExtractViewModel, scan: PartitionCatalog.Scan, onDown
 
             item(key = "server") {
                 ServerCard(vm.server, vm.download, onCheck = { vm.checkServer() }, onDownload = onDownload)
+            }
+
+            if (showLive) {
+                item(key = "live") {
+                    ContributeCard(
+                        vm.contribute,
+                        liveCount,
+                        onShare = { vm.shareLive() },
+                        live = true,
+                        onClose = { vm.clearShare() }
+                    )
+                }
             }
 
             item(key = "selection") {

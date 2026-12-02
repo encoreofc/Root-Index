@@ -107,7 +107,13 @@ class ExtractViewModel(app: Application) : AndroidViewModel(app) {
     private var finishedItems: List<PartitionExtractor.Item> = emptyList()
     private var currentProgress: PartitionExtractor.Progress? = null
 
-    private val busyProbe: () -> String? = { if (running) "extracting partitions" else null }
+    private val busyProbe: () -> String? = {
+        when {
+            running -> "extracting partitions"
+            contribute is Contribute.State.Working -> "sharing boot files"
+            else -> null
+        }
+    }
 
     init {
         AppBusy.register(busyProbe)
@@ -249,6 +255,43 @@ class ExtractViewModel(app: Application) : AndroidViewModel(app) {
                 )
             }
         }
+    }
+
+    /** How many boot-chain partitions of the running slot could be shared live. 0 hides the live card. */
+    fun liveShareableCount(): Int {
+        val ready = scan as? ScanState.Ready ?: return 0
+        return UploadRules.pickLive(ready.scan.partitions, ready.scan.activeSlot).picked.size
+    }
+
+    /**
+     * Shares the boot chain of the running slot straight from the partitions, without saving anything to the
+     * phone's storage first. Only starts when the person presses the button.
+     */
+    fun shareLive() {
+        val ready = scan as? ScanState.Ready ?: return
+        if (session is Session.Working || contribute is Contribute.State.Working) return
+        val partitions = ready.scan.partitions
+        val slot = ready.scan.activeSlot
+        contribute = Contribute.State.Working("Preparing")
+        viewModelScope.launch {
+            contribute = withContext(Dispatchers.IO) {
+                val app = getApplication<Application>()
+                val prefs = app.getSharedPreferences("hermessu_server", Context.MODE_PRIVATE)
+                Contribute.runLive(
+                    context = app,
+                    api = ApiClient(prefs),
+                    identity = DeviceIdentity.readThisPhone(),
+                    partitions = partitions,
+                    activeSlot = slot,
+                    onStep = { text -> contribute = Contribute.State.Working(text) }
+                )
+            }
+        }
+    }
+
+    /** Hides the result of a live share. Ignored while one is running. */
+    fun clearShare() {
+        if (contribute !is Contribute.State.Working) contribute = Contribute.State.Idle
     }
 
     // ───────────────────────────── running ─────────────────────────────

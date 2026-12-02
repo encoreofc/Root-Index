@@ -127,6 +127,55 @@ object UploadRules {
         return Selection(picked, skipped)
     }
 
+    // ───────────────────────────── choosing, straight from the phone ─────────────────────────────
+
+    /** A partition to read live: its hash is not known yet, it is computed while the bytes are read. */
+    class LivePick(val node: String, val part: String, val path: String, val size: Long)
+
+    class LiveSelection(val picked: List<LivePick>, val skipped: List<Skip>)
+
+    /**
+     * Same rules as [pick], for sharing straight from the running phone without saving anything first:
+     * boot chain only, the running slot only, on the server's list, a size it accepts, and a path that is a
+     * block device (nothing else is ever read through su). [partitions] is the whole partition table.
+     */
+    fun pickLive(partitions: List<PartitionCatalog.Partition>, activeSlot: String): LiveSelection {
+        val picked = ArrayList<LivePick>()
+        val skipped = ArrayList<Skip>()
+        val seen = HashSet<String>()
+        for (p in partitions) {
+            if (p.group != PartitionCatalog.Group.BOOT) continue
+            val part = partOf(p.node)
+            if (!allowed(part)) {
+                skipped += Skip(p.node, "Not on the list of partitions that can be shared.")
+                continue
+            }
+            if (p.slot.isNotEmpty() && p.slot != activeSlot) {
+                skipped += Skip(p.node, "This slot is not the one running, so it is not shared.")
+                continue
+            }
+            if (!p.path.startsWith("/dev/block/") || p.path.contains("..")) {
+                skipped += Skip(p.node, "This is not a block device the app reads.")
+                continue
+            }
+            val size = p.size
+            if (size == null || size < 1L || size > MAX_RAW) {
+                skipped += Skip(p.node, "The size is not one the server accepts.")
+                continue
+            }
+            if (!seen.add(part)) {
+                skipped += Skip(p.node, "Another copy of this partition is already in the list.")
+                continue
+            }
+            if (picked.size >= MAX_PARTS) {
+                skipped += Skip(p.node, "Too many files for one upload.")
+                continue
+            }
+            picked += LivePick(p.node, part, p.path, size)
+        }
+        return LiveSelection(picked, skipped)
+    }
+
     // ───────────────────────────── talking to the server ─────────────────────────────
 
     class Declared(val part: String, val sha256: String, val size: Long)

@@ -208,4 +208,50 @@ class UploadRulesTest {
         assertTrue(UploadRules.errorText("partition_not_allowed", "userdata").contains("userdata"))
         assertTrue(UploadRules.errorText("something_new").contains("something_new"))
     }
+
+    // ───────────────────────────── live sharing ─────────────────────────────
+
+    @Test
+    fun livePickTakesTheRunningSlotsBootChainOnly() {
+        val list = listOf(
+            part("boot_a"), part("boot_b"), part("init_boot_a"), part("vbmeta_a"),
+            part("userdata"), part("persist"), part("modem_a")
+        )
+        val sel = UploadRules.pickLive(list, "_a")
+        assertEquals(listOf("boot_a", "init_boot_a", "vbmeta_a"), sel.picked.map { it.node })
+        assertEquals(listOf("boot", "init_boot", "vbmeta"), sel.picked.map { it.part })
+        // The other slot is named with a reason; partitions outside the boot chain are not mentioned.
+        assertEquals(listOf("boot_b"), sel.skipped.map { it.node })
+    }
+
+    @Test
+    fun livePickOnAPhoneWithoutSlots() {
+        val sel = UploadRules.pickLive(listOf(part("boot"), part("recovery"), part("dtbo")), "")
+        assertEquals(listOf("boot", "recovery", "dtbo"), sel.picked.map { it.node })
+    }
+
+    @Test
+    fun livePickWithAnUnknownSlotSharesNoSlottedPartition() {
+        val sel = UploadRules.pickLive(listOf(part("boot_a"), part("boot_b")), "")
+        assertTrue(sel.picked.isEmpty())
+        assertEquals(2, sel.skipped.size)
+    }
+
+    @Test
+    fun livePickRefusesWhatIsNotABlockDeviceOrHasNoUsableSize() {
+        val odd = part("boot_a").copy(path = "/data/local/tmp/boot_a")
+        val up = part("init_boot_a").copy(path = "/dev/block/../../etc/passwd")
+        val unknown = part("vendor_boot_a", size = null)
+        val huge = part("dtbo_a", size = UploadRules.MAX_RAW + 1)
+        val sel = UploadRules.pickLive(listOf(odd, up, unknown, huge), "_a")
+        assertTrue(sel.picked.isEmpty())
+        assertEquals(4, sel.skipped.size)
+    }
+
+    @Test
+    fun livePickKeepsOnlyOneCopyOfAPartition() {
+        val sel = UploadRules.pickLive(listOf(part("boot_a"), part("boot_a")), "_a")
+        assertEquals(1, sel.picked.size)
+        assertEquals(1, sel.skipped.size)
+    }
 }

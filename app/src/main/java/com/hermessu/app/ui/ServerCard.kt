@@ -163,16 +163,29 @@ private fun tierText(im: MatchResult.Image): String {
  * checked first; afterwards it lists, per file, what happened, in words with a coloured dot.
  */
 @Composable
-fun ContributeCard(state: Contribute.State, count: Int, onShare: () -> Unit) {
+fun ContributeCard(
+    state: Contribute.State,
+    count: Int,
+    onShare: () -> Unit,
+    live: Boolean = false,
+    onClose: (() -> Unit)? = null
+) {
     Panel {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("SERVER DATABASE", style = T.section)
             when (state) {
                 Contribute.State.Idle -> {
                     Text(
-                        "Share $count boot file(s) from the running slot, so anyone with the same build can " +
-                            "download them. Each file is read again and checked first. A file that already " +
-                            "carries a root tool, or has been changed, is never sent.",
+                        if (live) {
+                            "Share $count boot partition(s) of the running slot straight from this phone. " +
+                                "Nothing is saved to storage first. Each one is read, checked and compressed in " +
+                                "the app's private space, which is emptied afterwards. A partition that already " +
+                                "carries a root tool, or has been changed, is never sent."
+                        } else {
+                            "Share $count boot file(s) from the running slot, so anyone with the same build can " +
+                                "download them. Each file is read again and checked first. A file that already " +
+                                "carries a root tool, or has been changed, is never sent."
+                        },
                         style = T.small
                     )
                     Text(
@@ -181,7 +194,7 @@ fun ContributeCard(state: Contribute.State, count: Int, onShare: () -> Unit) {
                             "location, or any other partition.",
                         style = T.small
                     )
-                    PrimaryButton("Share boot files", I.Upload) { onShare() }
+                    PrimaryButton(if (live) "Share from this phone" else "Share boot files", I.Upload) { onShare() }
                 }
                 is Contribute.State.Working -> Row(verticalAlignment = Alignment.CenterVertically) {
                     CircularProgressIndicator(Modifier.size(20.dp), color = C.ink, strokeWidth = 2.dp)
@@ -191,6 +204,7 @@ fun ContributeCard(state: Contribute.State, count: Int, onShare: () -> Unit) {
                 is Contribute.State.Failed -> {
                     Text(state.message, style = T.small)
                     GhostButton("Try again", onClick = onShare)
+                    if (onClose != null) GhostButton("Close", onClick = onClose)
                 }
                 is Contribute.State.Done -> {
                     val sent = state.results.count { it.outcome == Contribute.Outcome.UPLOADED }
@@ -214,6 +228,7 @@ fun ContributeCard(state: Contribute.State, count: Int, onShare: () -> Unit) {
                         }
                     }
                     if (failed > 0) GhostButton("Try again", onClick = onShare)
+                    if (onClose != null) GhostButton("Close", onClick = onClose)
                 }
             }
         }
