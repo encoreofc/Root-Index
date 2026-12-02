@@ -1,25 +1,33 @@
 package com.hermessu.app
 
+import java.util.concurrent.CopyOnWriteArrayList
+
 /**
  * Tells the updater whether the app is in the middle of something that must not be cut off
- * (flashing, patching, restoring, unlocking...). An install restarts the app, so while this
- * returns a reason the update waits.
+ * (flashing, patching, restoring, unlocking, extracting partitions...). An install restarts the app, so
+ * while this returns a reason the update waits.
  *
- * The screen state lives in MainViewModel, which registers itself here. When that ViewModel is gone
- * (process restarted by a background job), none of those operations can be running, so "idle" is right.
+ * Each screen state that can be mid-operation registers its own probe, so several can be listening at
+ * once. When a ViewModel is gone (process restarted by a background job), none of its operations can be
+ * running, so a missing probe means "idle".
  */
 object AppBusy {
-    @Volatile
-    private var provider: (() -> String?)? = null
+    private val providers = CopyOnWriteArrayList<() -> String?>()
 
     fun register(p: () -> String?) {
-        provider = p
+        if (providers.none { it === p }) providers.add(p)
     }
 
     fun unregister(p: () -> String?) {
-        if (provider === p) provider = null
+        providers.removeIf { it === p }
     }
 
-    /** A short reason, or null when it is safe to restart the app. */
-    fun reason(): String? = provider?.invoke()
+    /** A short reason from the first probe that has one, or null when it is safe to restart the app. */
+    fun reason(): String? {
+        for (p in providers) {
+            val r = p()
+            if (r != null) return r
+        }
+        return null
+    }
 }

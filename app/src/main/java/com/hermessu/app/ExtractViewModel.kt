@@ -1,0 +1,267 @@
+package com.hermessu.app
+
+import android.app.Application
+import android.os.Build
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.hermessu.app.data.extract.PartitionCatalog
+import com.hermessu.app.data.extract.PartitionCatalog.Group
+import com.hermessu.app.data.extract.PartitionCatalog.Partition
+import com.hermessu.app.data.extract.PartitionCatalog.Preset
+import com.hermessu.app.data.extract.PartitionExtractor
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/**
+ * What the Extract tab shows and does. Lives with the activity, not with the screen, so a copy that is
+ * running carries on while another tab is open, and the progress is still there when the tab comes back.
+ *
+ * Created the first time the tab is opened; it reads the partition table right away, which is the first
+ * time `su` is asked for anything on behalf of this tab.
+ */
+class ExtractViewModel(app: Application) : AndroidViewModel(app) {
+
+    sealed interface ScanState {
+        data object Loading : ScanState
+        data class NoRoot(val detail: String?) : ScanState
+        data class Failed(val reason: String) : ScanState
+        data class Ready(val scan: PartitionCatalog.Scan) : ScanState
+    }
+
+    sealed interface Session {
+        data object Idle : Session
+        data class Working(
+            val progress: PartitionExtractor.Progress,
+            val finished: List<PartitionExtractor.Item>,
+            val cancelling: Boolean
+        ) : Session
+
+        data class Finished(
+            val items: List<PartitionExtractor.Item>,
+            val cancelled: Boolean,
+            val folder: String,
+            val manifestSaved: Boolean
+        ) : Session
+    }
+
+    var scan by mutableStateOf<ScanState>(ScanState.Loading)
+        private set
+
+    var session by mutableStateOf<Session>(Session.Idle)
+        private set
+
+    /** Nodes ticked in the picker, e.g. "boot_a". */
+    var selected by mutableStateOf<Set<String>>(emptySet())
+        private set
+
+    var expanded by mutableStateOf<Set<Group>>(setOf(Group.BOOT))
+        private set
+
+    /** Also list the slot that is not running. */
+    var bothSlots by mutableStateOf(false)
+        private set
+
+    /** Compare every copy with its partition after saving it. */
+    var verify by mutableStateOf(true)
+        private set
+
+    /** One line shown above the action button when it could not start. */
+    var notice by mutableStateOf<String?>(null)
+        private set
+
+    private val lock = Any()
+    private var scanning = false
+    private var firstScan = true
+    private var cancelToken: PartitionExtractor.Cancel? = null
+
+    // The three below are only touched under [lock]: the copy reports from a background thread.
+    @Volatile
+    private var running = false
+    private var cancelling = false
+    private var finishedItems: List<PartitionExtractor.Item> = emptyList()
+    private var currentProgress: PartitionExtractor.Progress? = null
+
+    private val busyProbe: () -> String? = { if (running) "extracting partitions" else null }
+
+    init {
+        AppBusy.register(busyProbe)
+        refresh()
+    }
+
+    // ───────────────────────────── the list ─────────────────────────────
+
+    /** What the picker shows right now. Empty until the partition table has been read. */
+    fun visible(): List<Partition> {
+        val ready = scan as? ScanState.Ready ?: return emptyList()
+        return PartitionCatalog.visible(ready.scan, bothSlots)
+    }
+
+    fun selectedBytes(): Long = visible().filter { it.node in selected }.sumOf { it.size ?: 0L }
+
+    fun toggle(node: String) {
+        notice = null
+        selected = if (node in selected) selected - node else selected + node
+    }
+
+    fun setGroup(group: Group, on: Boolean) {
+        notice = null
+        val members = visible().filter { it.group == group }.map { it.node }
+        selected = if (on) selected + members else selected - members.toSet()
+    }
+
+    fun applyPreset(preset: Preset) {
+        notice = null
+        selected = PartitionCatalog.pick(preset, visible())
+    }
+
+    fun toggleExpanded(group: Group) {
+        expanded = if (group in expanded) expanded - group else expanded + group
+    }
+
+    fun setBothSlots(on: Boolean) {
+        bothSlots = on
+        keepSelectionVisible()
+    }
+
+    fun setVerify(on: Boolean) {
+        verify = on
+    }
+
+    private fun keepSelectionVisible() {
+        val nodes = visible().map { it.node }.toSet()
+        selected = selected.filter { it in nodes }.toSet()
+    }
+
+    // ───────────────────────────── reading the table ─────────────────────────────
+
+    /** Reads the partition table again. Ignored while a copy runs or a read is already going. */
+    fun refresh() {
+        if (session is Session.Working || scanning) return
+        scanning = true
+        scan = ScanState.Loading
+        notice = null
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) { PartitionExtractor.scan() }
+            scan = when (result) {
+                is PartitionExtractor.ScanResult.Ready -> ScanState.Ready(result.scan)
+                is PartitionExtractor.ScanResult.NoRoot -> ScanState.NoRoot(result.detail)
+                is PartitionExtractor.ScanResult.Failed -> ScanState.Failed(result.reason)
+            }
+            if (result is PartitionExtractor.ScanResult.Ready) {
+                // The first time: start from the boot chain, which is what most people came for.
+                if (firstScan) selected = PartitionCatalog.pick(Preset.BOOT_CHAIN, visible()) else keepSelectionVisible()
+                firstScan = false
+            }
+            scanning = false
+        }
+    }
+
+    // ───────────────────────────── running ─────────────────────────────
+
+    fun start() {
+        if (session is Session.Working) return
+        val ready = scan as? ScanState.Ready ?: return
+        val chosen = visible().filter { it.node in selected }
+        if (chosen.isEmpty()) {
+            notice = "Choose at least one partition."
+            return
+        }
+        val bytes = chosen.sumOf { it.size ?: 0L }
+        val free = PartitionExtractor.freeBytes(PartitionExtractor.DEFAULT_BASE)
+        if (free != null && bytes + MARGIN > free) {
+            notice = "Not enough free space: ${PartitionCatalog.formatSize(bytes)} needed, " +
+                "${PartitionCatalog.formatSize(free)} free."
+            return
+        }
+        notice = null
+
+        val now = System.currentTimeMillis()
+        val model = Build.MODEL.orEmpty()
+        val folder = PartitionExtractor.defaultFolder(model, now)
+        val info = PartitionExtractor.Info(model, Build.FINGERPRINT.orEmpty(), ready.scan.activeSlot, now)
+        val doVerify = verify
+        val token = PartitionExtractor.Cancel()
+        cancelToken = token
+
+        synchronized(lock) {
+            running = true
+            cancelling = false
+            finishedItems = emptyList()
+            currentProgress = PartitionExtractor.Progress(
+                chosen.first(), PartitionExtractor.Phase.COPY, 0L, 0L, bytes, 0, chosen.size
+            )
+            publish()
+        }
+
+        viewModelScope.launch {
+            val result = try {
+                withContext(Dispatchers.IO) {
+                    PartitionExtractor.run(
+                        list = chosen,
+                        outDir = folder,
+                        verify = doVerify,
+                        info = info,
+                        cancel = token,
+                        onProgress = { p -> synchronized(lock) { currentProgress = p; publish() } },
+                        onItem = { item -> synchronized(lock) { finishedItems = finishedItems + item; publish() } }
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+            synchronized(lock) {
+                running = false
+                currentProgress = null
+            }
+            cancelToken = null
+            if (result == null) {
+                session = Session.Idle
+                notice = "The extraction stopped unexpectedly."
+                refresh()
+            } else {
+                session = Session.Finished(result.items, result.cancelled, folder, result.manifestSaved)
+            }
+        }
+    }
+
+    /** Stops the copy that is running; what was finished stays saved. */
+    fun cancel() {
+        if (session !is Session.Working) return
+        synchronized(lock) {
+            cancelling = true
+            publish()
+        }
+        cancelToken?.cancel()
+    }
+
+    /** Leaves the result screen and reads the table again, since free space has changed. */
+    fun dismissResult() {
+        session = Session.Idle
+        refresh()
+    }
+
+    /** Builds the running state from the pieces. Call with [lock] held. */
+    private fun publish() {
+        val p = currentProgress ?: return
+        if (!running) return
+        session = Session.Working(p, finishedItems, cancelling)
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        cancelToken?.cancel()
+        AppBusy.unregister(busyProbe)
+    }
+
+    private companion object {
+        /** Room left over after the files, same as the screen's own free-space check. */
+        const val MARGIN = 64L * 1024 * 1024
+    }
+}
