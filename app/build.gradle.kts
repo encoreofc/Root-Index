@@ -104,4 +104,6 @@ dependencies {
 
     // Plain JVM tests of the pure logic (no phone needed): gradle testDebugUnitTest
     testImplementation("junit:junit:4.13.2")
+    // The real org.json for unit tests: the copy inside android.jar only throws "not mocked".
+    testImplementation("org.json:json:20240303")
 }

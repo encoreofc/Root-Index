@@ -158,6 +158,8 @@ private fun PickerView(vm: ExtractViewModel, scan: PartitionCatalog.Scan) {
         ) {
             item(key = "readout") { Readout(scan, list, onRefresh = { vm.refresh() }) }
 
+            item(key = "server") { ServerCard(vm.server, onCheck = { vm.checkServer() }) }
+
             item(key = "selection") {
                 SelectionCard(
                     count = count,

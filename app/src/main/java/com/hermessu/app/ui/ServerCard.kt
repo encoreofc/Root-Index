@@ -1,0 +1,121 @@
+package com.hermessu.app.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.hermessu.app.data.extract.PartitionCatalog
+import com.hermessu.app.data.server.MatchResult
+import com.hermessu.app.data.server.MatchResult.Verdict
+import com.hermessu.app.data.server.ServerCheck
+
+/**
+ * Asks the RootIndex server whether it already holds files for this exact build. Nothing is sent until the
+ * button is pressed, and what is sent is only the build details (fingerprint, vbmeta digest, model).
+ * The answer is always written out in words; the border colour only backs it up.
+ */
+@Composable
+fun ServerCard(state: ServerCheck.State, onCheck: () -> Unit) {
+    val tint: Color? = if (state is ServerCheck.State.Done) verdictTint(state.match.verdict) else null
+    Panel(tint = tint) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("SERVER DATABASE", style = T.section)
+            when (state) {
+                ServerCheck.State.Idle -> {
+                    Text(
+                        "Ask the RootIndex server whether files for this exact build are already stored. " +
+                            "Only the build details are sent, nothing from your storage.",
+                        style = T.small
+                    )
+                    GhostButton("Check this phone", onClick = onCheck)
+                }
+                ServerCheck.State.Checking -> Row(verticalAlignment = Alignment.CenterVertically) {
+                    CircularProgressIndicator(Modifier.size(20.dp), color = C.ink, strokeWidth = 2.dp)
+                    Spacer(Modifier.width(12.dp))
+                    Text("Asking the server", style = T.body)
+                }
+                is ServerCheck.State.Failed -> {
+                    Text(state.message, style = T.small)
+                    GhostButton("Try again", onClick = onCheck)
+                }
+                is ServerCheck.State.Done -> DoneBody(state, onCheck)
+            }
+        }
+    }
+}
+
+@Composable
+private fun DoneBody(state: ServerCheck.State.Done, onCheck: () -> Unit) {
+    val id = state.identity
+    val match = state.match
+
+    Text(headline(match.verdict), style = T.h2)
+    Text(explain(match, id.hasDigest), style = T.small)
+
+    match.exact?.images?.forEach { im ->
+        Text(
+            "${im.part} · ${PartitionCatalog.formatSize(im.size)} · ${tierText(im)}",
+            style = T.mono
+        )
+    }
+
+    Hairline()
+    Text(listOf(id.brand, id.model).filter { it.isNotEmpty() }.joinToString(" "), style = T.body)
+    Text(id.fingerprint, style = T.mono, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    Text(
+        "vbmeta digest: " + if (id.hasDigest) id.vbmetaDigest.take(16) + "…" else "not readable on this phone",
+        style = T.mono
+    )
+    GhostButton("Check again", onClick = onCheck)
+}
+
+private fun verdictTint(v: Verdict): Color? = when (v) {
+    Verdict.EXACT_WITH_FILES -> C.ok
+    Verdict.EXACT_NO_FILES, Verdict.SAME_FINGERPRINT -> C.mixed
+    Verdict.OTHER_BUILDS, Verdict.NOT_KNOWN -> null
+}
+
+private fun headline(v: Verdict): String = when (v) {
+    Verdict.EXACT_WITH_FILES -> "Files for this exact build are available"
+    Verdict.EXACT_NO_FILES -> "This exact build is known, but no files are stored yet"
+    Verdict.SAME_FINGERPRINT -> "Same fingerprint, but not a verified exact match"
+    Verdict.OTHER_BUILDS -> "Only other builds of this model are known"
+    Verdict.NOT_KNOWN -> "This build is not in the database yet"
+}
+
+private fun explain(m: MatchResult, hasDigest: Boolean): String = when (m.verdict) {
+    Verdict.EXACT_WITH_FILES ->
+        "Fingerprint and vbmeta digest both match. A file marked confirmed was sent by several different phones."
+    Verdict.EXACT_NO_FILES ->
+        "Nobody has uploaded this build's files yet."
+    Verdict.SAME_FINGERPRINT ->
+        if (hasDigest) {
+            "${m.sameFingerprint} stored build(s) have this fingerprint but a different vbmeta digest. " +
+                "Their files are not safe to flash on this phone."
+        } else {
+            "This phone does not show its vbmeta digest, so an exact match cannot be proven. " +
+                "${m.sameFingerprint} stored build(s) share the fingerprint."
+        }
+    Verdict.OTHER_BUILDS ->
+        "${m.otherBuilds} other build(s) of this model are stored. They are not safe to flash on this build."
+    Verdict.NOT_KNOWN ->
+        "Nothing is stored for this model yet."
+}
+
+private fun tierText(im: MatchResult.Image): String {
+    val phones = if (im.installs == 1) "1 phone" else "${im.installs} phones"
+    val base = if (im.confirmed) "confirmed by $phones" else "unverified, $phones"
+    return if (im.conflict) "$base, a different copy exists" else base
+}

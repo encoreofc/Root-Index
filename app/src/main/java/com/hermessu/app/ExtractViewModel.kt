@@ -1,6 +1,7 @@
 package com.hermessu.app
 
 import android.app.Application
+import android.content.Context
 import android.os.Build
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -11,7 +12,10 @@ import com.hermessu.app.data.extract.PartitionCatalog
 import com.hermessu.app.data.extract.PartitionCatalog.Group
 import com.hermessu.app.data.extract.PartitionCatalog.Partition
 import com.hermessu.app.data.extract.PartitionCatalog.Preset
+import com.hermessu.app.data.device.DeviceIdentity
 import com.hermessu.app.data.extract.PartitionExtractor
+import com.hermessu.app.data.server.ApiClient
+import com.hermessu.app.data.server.ServerCheck
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -72,6 +76,10 @@ class ExtractViewModel(app: Application) : AndroidViewModel(app) {
 
     /** One line shown above the action button when it could not start. */
     var notice by mutableStateOf<String?>(null)
+        private set
+
+    /** What the server said about this phone's build; only asked when the person presses the button. */
+    var server by mutableStateOf<ServerCheck.State>(ServerCheck.State.Idle)
         private set
 
     private val lock = Any()
@@ -158,6 +166,21 @@ class ExtractViewModel(app: Application) : AndroidViewModel(app) {
                 firstScan = false
             }
             scanning = false
+        }
+    }
+
+    // ───────────────────────────── the server ─────────────────────────────
+
+    /** Reads this phone's build details and asks the server what it holds for them. Sends no files. */
+    fun checkServer() {
+        if (server is ServerCheck.State.Checking) return
+        server = ServerCheck.State.Checking
+        viewModelScope.launch {
+            server = withContext(Dispatchers.IO) {
+                val prefs = getApplication<Application>().getSharedPreferences("hermessu_server", Context.MODE_PRIVATE)
+                val api = ApiClient(prefs)
+                ServerCheck.run(DeviceIdentity.readThisPhone()) { path -> api.get(path) }
+            }
         }
     }
 
