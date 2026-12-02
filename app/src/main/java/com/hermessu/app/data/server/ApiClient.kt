@@ -1,0 +1,128 @@
+package com.hermessu.app.data.server
+
+import android.content.SharedPreferences
+import java.io.ByteArrayOutputStream
+import java.io.InputStream
+import java.net.HttpURLConnection
+import java.net.URL
+
+/**
+ * Talks to the RootIndex server. Blocking: call from a background thread.
+ *
+ * The phone has no account. The first time it needs one it asks the server for an anonymous install id
+ * and token (`POST /v1/register`) and keeps the token in private preferences. If the server ever stops
+ * accepting that token (401) a new one is requested once and the call is repeated once.
+ *
+ * Every call ends in a [Reply], never in an exception, so a dropped connection is an ordinary answer.
+ */
+class ApiClient(
+    private val prefs: SharedPreferences,
+    private val baseUrl: String = ServerProtocol.BASE_URL
+) {
+
+    sealed interface Reply {
+        /** The server answered 2xx; [body] is its JSON (or, from [ensureToken], the token). */
+        data class Ok(val status: Int, val body: String) : Reply
+
+        /** The server answered with an error. [code] is its own word for it, or "http_<status>". */
+        data class Error(val status: Int, val code: String, val detail: String?) : Reply
+
+        /** No answer at all: no network, timeout, or a reply that was too big or unreadable. */
+        data class Offline(val reason: String) : Reply
+    }
+
+    /** Public, no sign-in: `/v1/health`, `/v1/stats`, `/v1/match?...`. */
+    fun get(path: String): Reply = call("GET", path, null, null, null)
+
+    /** Needs the install token; it is fetched first if there is none yet. */
+    fun post(path: String, json: String): Reply =
+        authorized("POST", path, json.toByteArray(Charsets.UTF_8), "application/json")
+
+    /** The stored token, or a newly registered one. [Reply.Ok.body] is the token. */
+    fun ensureToken(): Reply {
+        val saved = prefs.getString(KEY_TOKEN, null)
+        if (ServerProtocol.isToken(saved)) return Reply.Ok(200, saved!!)
+        return register()
+    }
+
+    /** Forgets the stored token; the next authorized call registers again. */
+    fun forgetToken() {
+        prefs.edit().remove(KEY_TOKEN).apply()
+    }
+
+    private fun register(): Reply {
+        val r = call("POST", "/v1/register", ByteArray(0), null, null)
+        if (r !is Reply.Ok) return r
+        val token = ServerProtocol.parseRegister(r.body)
+            ?: return Reply.Offline("The server's registration reply was not understood")
+        prefs.edit().putString(KEY_TOKEN, token).apply()
+        return Reply.Ok(r.status, token)
+    }
+
+    private fun authorized(method: String, path: String, body: ByteArray?, type: String?): Reply {
+        var first = ensureToken()
+        if (first !is Reply.Ok) return first
+        var reply = call(method, path, body, type, first.body)
+        if (reply is Reply.Error && reply.status == 401) {
+            forgetToken()
+            first = ensureToken()
+            if (first !is Reply.Ok) return first
+            reply = call(method, path, body, type, first.body)
+        }
+        return reply
+    }
+
+    private fun call(method: String, path: String, body: ByteArray?, type: String?, token: String?): Reply {
+        var conn: HttpURLConnection? = null
+        return try {
+            conn = URL(baseUrl + path).openConnection() as HttpURLConnection
+            conn.requestMethod = method
+            conn.connectTimeout = CONNECT_MS
+            conn.readTimeout = READ_MS
+            conn.setRequestProperty("Accept", "application/json")
+            conn.setRequestProperty("User-Agent", "RootIndex-App")
+            if (token != null) conn.setRequestProperty("Authorization", "Bearer $token")
+            if (body != null) {
+                conn.doOutput = true
+                if (type != null) conn.setRequestProperty("Content-Type", type)
+                conn.setFixedLengthStreamingMode(body.size)
+                conn.outputStream.use { it.write(body) }
+            }
+            val status = conn.responseCode
+            val stream = if (status in 200..299) conn.inputStream else conn.errorStream
+            val text = stream?.use { readLimited(it) } ?: ""
+            if (status in 200..299) {
+                Reply.Ok(status, text)
+            } else {
+                Reply.Error(status, ServerProtocol.errorCode(text) ?: "http_$status", ServerProtocol.errorDetail(text))
+            }
+        } catch (e: TooBig) {
+            Reply.Offline("The server's reply was too big")
+        } catch (e: Exception) {
+            Reply.Offline(e.message?.take(160) ?: e.javaClass.simpleName)
+        } finally {
+            conn?.disconnect()
+        }
+    }
+
+    private class TooBig : Exception()
+
+    private fun readLimited(input: InputStream): String {
+        val out = ByteArrayOutputStream()
+        val buf = ByteArray(8192)
+        while (true) {
+            val n = input.read(buf)
+            if (n < 0) break
+            out.write(buf, 0, n)
+            if (out.size() > MAX_REPLY_BYTES) throw TooBig()
+        }
+        return out.toString("UTF-8")
+    }
+
+    private companion object {
+        const val KEY_TOKEN = "token"
+        const val CONNECT_MS = 10_000
+        const val READ_MS = 30_000
+        const val MAX_REPLY_BYTES = 256 * 1024
+    }
+}
