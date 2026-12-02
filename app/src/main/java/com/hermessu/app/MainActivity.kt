@@ -42,6 +42,7 @@ import com.hermessu.app.ui.LocalRootScreen
 import com.hermessu.app.ui.LocalTempMode
 import com.hermessu.app.ui.PatchScreen
 import com.hermessu.app.ui.RestoreScreen
+import com.hermessu.app.ui.ExtractScreen
 import com.hermessu.app.ui.ModulesScreen
 import com.hermessu.app.ui.RootTab
 import com.hermessu.app.ui.RootTheme
@@ -65,6 +66,7 @@ class MainActivity : ComponentActivity() {
     private val vm: MainViewModel by viewModels()
     private val home: HomeViewModel by viewModels()
     private val term: TerminalViewModel by viewModels()
+    private val extract: ExtractViewModel by viewModels()
 
     override fun onStart() {
         super.onStart()
@@ -157,6 +159,7 @@ class MainActivity : ComponentActivity() {
                                     )
                                     RootTab.SUPERUSER -> SuperuserScreen()
                                     RootTab.MODULES -> ModulesScreen()
+                                    RootTab.EXTRACT -> ExtractScreen(extract)
                                     RootTab.TERMINAL -> TerminalScreen(term, vm)
                                     RootTab.SETTINGS -> SettingsScreen(onAbout = { page = Page.ABOUT })
                                 }

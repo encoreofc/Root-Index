@@ -81,4 +81,12 @@ object I {
     val Tux by lazy { icon("tux", "M12 2.8 C9.7 2.8 8.6 4.8 8.6 7 C8.6 8.4 8.1 9.2 7.3 10.6 C6.1 12.7 5.3 14.9 5.9 17.1 C6.3 18.5 7.5 19.1 8.7 18.9 C9.5 20.1 10.7 20.9 12 20.9 C13.3 20.9 14.5 20.1 15.3 18.9 C16.5 19.1 17.7 18.5 18.1 17.1 C18.7 14.9 17.9 12.7 16.7 10.6 C15.9 9.2 15.4 8.4 15.4 7 C15.4 4.8 14.3 2.8 12 2.8 Z M10.1 6.6 L10.1 6.8 M13.9 6.6 L13.9 6.8 M10.5 9 C11.3 8.4 12.7 8.4 13.5 9 C13.1 10.1 10.9 10.1 10.5 9 Z M9.7 13.2 C9.7 16.2 10.5 18.2 12 18.2 C13.5 18.2 14.3 16.2 14.3 13.2") }
     val Android by lazy { icon("android", "M6 11 A6 6 0 0 1 18 11 Z M8.4 4.4 L9.8 6.6 M15.6 4.4 L14.2 6.6 M9.7 8.6 L9.7 8.7 M14.3 8.6 L14.3 8.7 M6 13.2 H18 V18 A1.5 1.5 0 0 1 16.5 19.5 H7.5 A1.5 1.5 0 0 1 6 18 Z M3.5 13.8 V17.4 M20.5 13.8 V17.4") }
     val ShieldKey by lazy { icon("shield_key", "M12 3 L19 6 V11.5 C19 16 16 19.5 12 21 C8 19.5 5 16 5 11.5 V6 Z M12 8.4 A1.9 1.9 0 1 1 11.99 8.4 Z M12 12.3 V15.6 M12 14.2 H13.5") }
+    private const val TRAY = "M4 15 V19 A1 1 0 0 0 5 20 H19 A1 1 0 0 0 20 19 V15 M12 4 V15 M7.5 10.5 L12 15 L16.5 10.5"
+    val Extract by lazy { icon("extract", TRAY) }
+    val ExtractOn by lazy { icon("extract_on", TRAY, 2.4f) }
+    val Signal by lazy { icon("signal", "M12 10.6 A1.4 1.4 0 1 1 11.99 10.6 Z M9.2 9.2 A4 4 0 0 0 9.2 14.8 M14.8 9.2 A4 4 0 0 1 14.8 14.8 M6.3 6.3 A8 8 0 0 0 6.3 17.7 M17.7 6.3 A8 8 0 0 1 17.7 17.7") }
+    val Warning by lazy { icon("warning", "M12 3.5 L21.5 20 H2.5 Z M12 10 V14.5 M12 17.2 V17.3") }
+    val Folder by lazy { icon("folder", "M3 7 A2 2 0 0 1 5 5 H9.5 L12 8 H19 A2 2 0 0 1 21 10 V17 A2 2 0 0 1 19 19 H5 A2 2 0 0 1 3 17 Z") }
+    val Stop by lazy { icon("stop", "M7 5 H17 A2 2 0 0 1 19 7 V17 A2 2 0 0 1 17 19 H7 A2 2 0 0 1 5 17 V7 A2 2 0 0 1 7 5 Z") }
+    val Expand by lazy { icon("expand", "M6 9 L12 15 L18 9", 2f) }
 }

@@ -25,6 +25,18 @@
 - `MainViewModel.kt` ১৪৯৭ → প্রায় ১০০০ লাইন।
 - **পরের ধাপ:** Terminal-এর `terminalFastboot`/`terminalAdb` আর cable flow (Unlock/BootImage/Patch/Flash/vbmeta/BootOnce/Verify) আরও ছোট ভাগে; তারপর চেপে যাওয়া `catch`।
 
+## Step 20 — Extract ট্যাব: পার্টিশন বের করা (২ ডিসেম্বর ২০২৬)
+**kotlinc/gradle ছিল না: compile হয়নি, CI-তে প্রথম যাচাই।**
+- নতুন ট্যাব `RootTab.EXTRACT` (Modules আর Terminal-এর মাঝে)। ট্যাব এখন ৬টা: `BottomNav` পর্দার প্রস্থ দেখে তিন মাপে (`NavFit`: ROOMY/SNUG/TIGHT) আঁটে, খোলা ট্যাবের লেখা দরকারে কাটা যায় (`weight(1f, fill = false)`)।
+- `data/extract/PartitionCatalog.kt`: খাঁটি Kotlin। ৭টা গ্রুপ (Boot, Bootloader, Firmware, Identity, System, Other, Data), নাম দেখে গ্রুপ ঠিক করা, A/B স্লট, প্রিসেট, `formatSize`, `safeName`।
+- `data/extract/PartitionExtractor.kt`: একটা `su` স্ক্রিপ্টে `/dev/block/by-name` ও `/dev/block/mapper` স্ক্যান (`P|B|নাম|সাইজ|পথ`); `dd` দিয়ে কপি, `sha256sum` দিয়ে হ্যাশ ও পার্টিশনের সাথে মেলানো; চলমান কাজের pid ফাইলে রাখা হয় যাতে স্টপ চাপলে `kill -9` দিয়ে থামানো যায় (`su` প্রসেস মারলে `dd` থামে না)। ফাইল root লেখে, তাই প্রোগ্রেস/হ্যাশ/ম্যানিফেস্ট সব root দিয়েই পড়া/লেখা হয়, শেষে `chmod 666`।
+- আউটপুট: `/storage/emulated/0/Download/RootIndex/<মডেল>-<তারিখ-সময়>/` এ `<node>.img`, `SHA256SUMS`, `manifest.txt`।
+- `ExtractViewModel.kt`: অ্যাক্টিভিটির সাথে বাঁচে (ট্যাব বদলালেও কপি চলে)। ট্যাব প্রথম খুললে তবেই তৈরি হয়, তাই অ্যাপ খুললেই `su` চায় না।
+- `AppBusy` এখন একাধিক probe রাখে (`register`/`unregister` একই সই); কপি চলার সময় update ইনস্টল আটকায়।
+- `userdata` কপি করলে ভেরিফাই প্রায় সবসময় MISMATCH আসে (চালু ফোনে ডেটা বদলায়), UI-তে সেটা লেখা আছে।
+- নতুন আইকন: `Extract`/`ExtractOn`, `Signal`, `Warning`, `Folder`, `Stop`, `Expand`।
+- **এখনো অজানা:** ফোনে আসল চালানো, `blockdev`/`stat`/`sha256sum` সব ROM-এ আছে কিনা, মাপে ছোট স্ক্রিনে ট্যাব বার। CI-র ফল আগে দেখতে হবে।
+
 ## Step 19.1 — CI লাল হয়েছিল, ঠিক করা হলো (১ ডিসেম্বর ২০২৬)
 - **কী ভেঙেছিল:** Step 18-এ `OnDeviceRoot` সরানোর সময় `MainViewModel`-এর দুটো **private** জিনিস ছাড়া পড়েছিল: `MAX_PICKED_BYTES` (private companion-এ) আর `PickOutcome` (private nested class)। `compileReleaseKotlin` ১০টা error দেখায়, সবই `OnDeviceRoot.kt:412–446`-এ (Unresolved reference + তার থেকে type inference cascade)।
 - **ফিক্স:** দুটোই `UiModels.kt`-এ `internal` top-level করা হয়েছে; `MainViewModel` থেকে মুছে ফেলা হয়েছে। দুই জায়গা একই জিনিস ব্যবহার করে।

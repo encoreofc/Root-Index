@@ -76,6 +76,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -639,7 +640,7 @@ fun SearchField(value: String, onValueChange: (String) -> Unit, placeholder: Str
 
 // ───────────────────────────── bottom tabs ─────────────────────────────
 
-enum class RootTab { HOME, SUPERUSER, MODULES, TERMINAL, SETTINGS }
+enum class RootTab { HOME, SUPERUSER, MODULES, EXTRACT, TERMINAL, SETTINGS }
 
 /*
  * The floating pill tab bar below is a port of the Material bottom bar of SukiSU Nova
@@ -660,6 +661,21 @@ fun BottomNav(current: RootTab, onSelect: (RootTab) -> Unit) {
         haptics.tick()
         onSelect(tab)
     }
+    // Six tabs have to fit a 320 dp phone too: the narrower the bar, the less air around each icon.
+    val barWidth = minOf(LocalConfiguration.current.screenWidthDp, 480 + 32) - 32
+    val fit = when {
+        barWidth >= 360 -> NavFit.ROOMY
+        barWidth >= 300 -> NavFit.SNUG
+        else -> NavFit.TIGHT
+    }
+    val tabs = listOf(
+        NavTab(RootTab.HOME, I.Home, I.HomeOn, "Home"),
+        NavTab(RootTab.SUPERUSER, I.Shield, I.ShieldOn, "Superuser"),
+        NavTab(RootTab.MODULES, I.Puzzle, I.PuzzleOn, "Modules"),
+        NavTab(RootTab.EXTRACT, I.Extract, I.ExtractOn, "Extract"),
+        NavTab(RootTab.TERMINAL, I.Terminal, I.TerminalOn, "Terminal"),
+        NavTab(RootTab.SETTINGS, I.Settings, I.SettingsOn, "Settings")
+    )
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -686,14 +702,30 @@ fun BottomNav(current: RootTab, onSelect: (RootTab) -> Unit) {
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                FloatingNavItem(I.Home, I.HomeOn, "Home", current == RootTab.HOME) { pick(RootTab.HOME) }
-                FloatingNavItem(I.Shield, I.ShieldOn, "Superuser", current == RootTab.SUPERUSER) { pick(RootTab.SUPERUSER) }
-                FloatingNavItem(I.Puzzle, I.PuzzleOn, "Modules", current == RootTab.MODULES) { pick(RootTab.MODULES) }
-                FloatingNavItem(I.Terminal, I.TerminalOn, "Terminal", current == RootTab.TERMINAL) { pick(RootTab.TERMINAL) }
-                FloatingNavItem(I.Settings, I.SettingsOn, "Settings", current == RootTab.SETTINGS) { pick(RootTab.SETTINGS) }
+                for (t in tabs) {
+                    val selected = current == t.tab
+                    FloatingNavItem(
+                        icon = t.icon,
+                        iconOn = t.iconOn,
+                        label = t.label,
+                        selected = selected,
+                        fit = fit,
+                        // The open pill may give up room (its label gets cut) rather than push a tab off the bar.
+                        modifier = if (selected) Modifier.weight(1f, fill = false) else Modifier
+                    ) { pick(t.tab) }
+                }
             }
         }
     }
+}
+
+private class NavTab(val tab: RootTab, val icon: ImageVector, val iconOn: ImageVector, val label: String)
+
+/** Sizes in dp and sp. ROOMY is the original look; the others squeeze it so six tabs still fit. */
+private enum class NavFit(val idle: Int, val chosen: Int, val gap: Int, val label: Int) {
+    ROOMY(10, 14, 8, 13),
+    SNUG(8, 12, 6, 12),
+    TIGHT(6, 10, 4, 11)
 }
 
 @Composable
@@ -702,6 +734,8 @@ private fun FloatingNavItem(
     iconOn: ImageVector,
     label: String,
     selected: Boolean,
+    fit: NavFit,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
     val containerColor by animateColorAsState(
@@ -713,26 +747,27 @@ private fun FloatingNavItem(
         label = "nav_item_content"
     )
     Row(
-        modifier = Modifier
+        modifier = modifier
             .height(48.dp)
             .clip(CircleShape)
             .background(containerColor)
             .selectable(selected = selected, onClick = onClick, role = Role.Tab)
             .animateContentSize()
-            .padding(horizontal = if (selected) 14.dp else 10.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+            .padding(horizontal = (if (selected) fit.chosen else fit.idle).dp),
+        horizontalArrangement = Arrangement.spacedBy(fit.gap.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Ico(if (selected) iconOn else icon, contentColor, 24.dp)
         AnimatedVisibility(
             visible = selected,
+            modifier = Modifier.weight(1f, fill = false),
             enter = fadeIn() + expandHorizontally(),
             exit = fadeOut() + shrinkHorizontally()
         ) {
             Text(
                 label,
                 style = TextStyle(
-                    fontSize = 13.sp,
+                    fontSize = fit.label.sp,
                     lineHeight = 18.sp,
                     fontWeight = FontWeight.Bold,
                     letterSpacing = 0.1.sp,
