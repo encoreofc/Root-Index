@@ -42,11 +42,11 @@ class ApiClient(
         authorized("POST", path, bytes(json.toByteArray(Charsets.UTF_8), "application/json"), READ_MS)
 
     /**
-     * Sends [file] as the body of a PUT (a gzip file, for an upload). Same token handling as [post]. The
-     * wait for the answer is longer: the server unpacks, hashes and stores the file before it replies.
+     * Sends [file] as the body of a PUT (the image as it is, for an upload). Same token handling as [post].
+     * The wait for the answer is longer: the server's storage hashes the file while it receives it.
      */
     fun putFile(path: String, file: File): Reply {
-        val payload = Payload(file.length(), "application/gzip") { out ->
+        val payload = Payload(file.length(), "application/octet-stream") { out ->
             FileInputStream(file).use { it.copyTo(out, 64 * 1024) }
         }
         return authorized("PUT", path, payload, UPLOAD_READ_MS)

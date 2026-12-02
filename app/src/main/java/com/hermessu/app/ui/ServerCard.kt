@@ -168,17 +168,26 @@ fun ContributeCard(
     count: Int,
     onShare: () -> Unit,
     live: Boolean = false,
-    onClose: (() -> Unit)? = null
+    onClose: (() -> Unit)? = null,
+    blockedReason: String? = null
 ) {
     Panel {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("SERVER DATABASE", style = T.section)
             when (state) {
                 Contribute.State.Idle -> {
+                    if (blockedReason != null) {
+                        Text(
+                            "Only phones with temporary root can share boot files: their files are the untouched " +
+                                "ones from the manufacturer, which is what other people need.",
+                            style = T.small
+                        )
+                        Text(blockedReason, style = T.small)
+                    } else {
                     Text(
                         if (live) {
                             "Share $count boot partition(s) of the running slot straight from this phone. " +
-                                "Nothing is saved to storage first. Each one is read, checked and compressed in " +
+                                "Nothing is saved to storage first. Each one is read and checked in " +
                                 "the app's private space, which is emptied afterwards. A partition that already " +
                                 "carries a root tool, or has been changed, is never sent."
                         } else {
@@ -189,12 +198,13 @@ fun ContributeCard(
                         style = T.small
                     )
                     Text(
-                        "Sent: the compressed file, its SHA-256, and this phone's build details " +
+                        "Sent: the file as it is, its SHA-256, and this phone's build details " +
                             "(fingerprint, vbmeta digest, model). Not sent: IMEI, serial number, accounts, " +
                             "location, or any other partition.",
                         style = T.small
                     )
                     PrimaryButton(if (live) "Share from this phone" else "Share boot files", I.Upload) { onShare() }
+                    }
                 }
                 is Contribute.State.Working -> Row(verticalAlignment = Alignment.CenterVertically) {
                     CircularProgressIndicator(Modifier.size(20.dp), color = C.ink, strokeWidth = 2.dp)

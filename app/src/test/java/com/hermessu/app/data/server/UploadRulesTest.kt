@@ -151,7 +151,7 @@ class UploadRulesTest {
                 "ro.product.model" to "Test \"Phone\""
             )
         )
-        val body = UploadRules.reportJson(identity, listOf(UploadRules.Declared("boot", sha, 4096L), UploadRules.Declared("vbmeta", sha, 8192L)))
+        val body = UploadRules.reportJson(identity, listOf(UploadRules.Declared("boot", sha, 4096L), UploadRules.Declared("vbmeta", sha, 8192L)), ShareGate.Proof(true, "green"))
         val root = JSONObject(body)
         assertEquals("Test \"Phone\"", root.getJSONObject("identity").getString("model"))
         val images = root.getJSONArray("images")

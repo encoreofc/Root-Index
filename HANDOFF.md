@@ -37,11 +37,21 @@
 
 ## Step 24 — সরাসরি লাইভ শেয়ার (পার্টিশন থেকে, কিছু সেভ না করে) (২ ডিসেম্বর ২০২৬)
 **kotlinc/gradle ছিল না: compile হয়নি, CI-তে প্রথম যাচাই।** Worker বদলায়নি।
-- Extract-এর picker-এ (সার্ভার কার্ডের নিচে) "Share from this phone" কার্ড। চালু slot-এর Boot chain পার্টিশন `su cat` দিয়ে সরাসরি অ্যাপের private cache-এ পড়ে, গেট পার করে, gzip করে আপলোড করে; Download ফোল্ডারে কিছু লেখা হয় না, শেষে cache মোছা হয়। নতুন কোড: `UploadRules.pickLive`, `Contribute.runLive`, `ExtractViewModel.shareLive/clearShare/liveShareableCount`, `ContributeCard(live=true, onClose=...)`।
+- Extract-এর picker-এ (সার্ভার কার্ডের নিচে) "Share from this phone" কার্ড। চালু slot-এর Boot chain পার্টিশন `su cat` দিয়ে সরাসরি অ্যাপের private cache-এ পড়ে, গেট পার করে, আপলোড করে; Download ফোল্ডারে কিছু লেখা হয় না, শেষে cache মোছা হয়। নতুন কোড: `UploadRules.pickLive`, `Contribute.runLive`, `ExtractViewModel.shareLive/clearShare/liveShareableCount`, `ContributeCard(live=true, onClose=...)`।
 - গেট আগের মতোই (হুবহু একই `checkAndPack`): header magic, vbmeta flags 0, boot/init_boot/recovery-তে STOCK, সাইজ। বাড়তি: পাথ `/dev/block/` দিয়ে শুরু না হলে বা `..` থাকলে পড়েই না; পড়া বাইট সংখ্যা পার্টিশন-টেবিলের সাইজের সাথে হুবহু না মিললে পাঠায় না।
 - `Contribute.run` ভেঙে `identityProblem`, `send`, `checkAndPack` আলাদা হয়েছে (আচরণ একই)। `AppBusy`-তে শেয়ার চলার সময় "sharing boot files" দেখায়, তাই আপলোডের মাঝে update ইনস্টল হয় না।
 - Temp root: কোনো আলাদা কোড নেই। অ্যাপ শুধু `su -c` চালায়, তাই KernelSU/Magisk/APatch বা অন্য যেকোনো অ্যাপ su দিলেই চলে। **অযাচাইকৃত:** temp root-এ su-র SELinux context ব্লক ডিভাইস পড়তে দেয় কিনা আসল ফোনে চলেনি; না দিলে কার্ডে "could not be read through su" আসবে।
 - নতুন টেস্ট: `UploadRulesTest`-এ ৫টা (`livePick...`)।
+
+## Step 25 — শুধু temp-root ফোন থেকে আপলোড + ফ্রি Workers প্ল্যানের জন্য Worker v2 (২ ডিসেম্বর ২০২৬)
+**kotlinc/gradle ছিল না: compile হয়নি, CI-তে প্রথম যাচাই।**
+- **Owner-এর নিয়ম:** ফাইল শুধু temp root ফোন থেকে (সেগুলোই আসল স্টক), পারমানেন্ট root ফোন থেকে কখনো না (boot বদলে গেছে)। root ছাড়া বা পারমানেন্ট root ফোনও ডাটাবেস দেখবে ও ডাউনলোড করবে। Cloudflare Paid প্ল্যান কেনা যাবে না, সব ফ্রি প্ল্যানে চলতে হবে।
+- **`ShareGate.kt`:** বুটলোডার LOCKED আর `ro.boot.verifiedbootstate` = green হলেই শেয়ার। UNLOCKED/UNKNOWN/green নয় → কার্ডে কারণ লেখা, বোতাম নেই। `Contribute.run` ও `runLive` নিজেও আবার চেক করে। রিপোর্টের `identity`-তে `bootloader_locked: true`, `verified_boot: "green"` যায়; Worker এ দুটো ছাড়া `403 not_temp_root_source` দেয়। **সীমা:** ফোন নিজের সম্পর্কে এটা বলে, তাই এটা ফিল্টার, প্রমাণ নয়। পরের ধাপ হতে পারে Android Key Attestation (সার্ভারে সার্টিফিকেট চেইন যাচাই)।
+- **Worker v2 (ফ্রি প্ল্যান: ১০ms CPU, রিকোয়েস্ট বডি ১০০ MB, মেমরি ১২৮ MB):** Worker আর আনজিপ বা হ্যাশ করে না। ফাইল গজিপ ছাড়া সরাসরি R2-তে যায় (`raw/xx/<sha>`), R2 নিজেই `put`-এর `sha256` অপশনে হ্যাশ মেলায়। এরপর প্রথম ১২৪ বাইট পড়ে header magic আর vbmeta flags (offset 120) দেখে; ব্যর্থ হলে ফাইল মুছে দেয়। সাইজ অবশ্যই ঘোষিত সাইজের সমান। স্টোরেজ ৯ GB-তে পৌঁছালে `507 storage_full` (R2 ফ্রি ১০ GB)। `MAX_RAW` = ১০০,০০০,০০০ বাইট; এর চেয়ে বড় পার্টিশন (যেমন ৯৬ MiB) এই প্ল্যানে নেওয়া যায় না।
+- **গজিপ বাদ:** অ্যাপ এখন আসল ফাইল পাঠায় (`Contribute`) ও নামায় (`BlobDownload`)। ফল: আপলোড বড় (৬৪ MB পর্যন্ত), কিন্তু সার্ভারে সত্যিকারের হ্যাশ-যাচাই হয়।
+- **ডাটাবেস মাইগ্রেশন:** Worker প্রথম চালুতে schema 1 → 2: পুরোনো `builds/blobs/build_images/reports` (শুধু `TestPhone` টেস্ট ডেটা) একবার মুছে যায়। install টোকেন থাকে।
+- **নতুন টেস্ট:** `ShareGateTest`; `BlobDownloadTest` ও `UploadRulesTest` গজিপ ছাড়া।
+- **অযাচাইকৃত:** R2 `put`-এ হ্যাশ না মিললে যে এরর মেসেজ আসে তার ভাষা (Worker `checksum|did not match|digest` দিয়ে ধরে; না মিললে `502 storage_error`)। আসল ফোনে আপলোড চালিয়ে দেখতে হবে।
 
 ## Step 23 — root ছাড়া ডাউনলোড (২ ডিসেম্বর ২০২৬)
 **kotlinc/gradle ছিল না: compile হয়নি, CI-তে প্রথম যাচাই।**

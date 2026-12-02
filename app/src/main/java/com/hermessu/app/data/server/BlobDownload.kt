@@ -9,13 +9,12 @@ import java.io.OutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
-import java.util.zip.GZIPInputStream
 
 /**
  * Downloads one stored file from the RootIndex server and saves it where the person chose. No root and no
  * storage permission: the destination is a document the person created in the system "save as" dialog.
  *
- * The server keeps files gzip-compressed. The app unpacks them itself while saving, hashing every byte, and
+ * The server keeps files exactly as they came from the phones. The app hashes every byte while saving, and
  * the saved file is kept only when its size and SHA-256 are exactly what the server's list announced.
  * Anything else is deleted again, so a half or damaged file never stays behind to be flashed by mistake.
  */
@@ -41,7 +40,7 @@ object BlobDownload {
     private const val BUFFER = 64 * 1024
 
     /**
-     * Unpacks [source] (gzip) into [out] and checks the result against [sha256] and [size]. Stops early when
+     * Copies [source] into [out] and checks the result against [sha256] and [size]. Stops early when
      * more bytes arrive than [size]. Pure streams, no Android: unit tests reach it. [onProgress] gets the
      * number of bytes written so far.
      */
@@ -50,7 +49,7 @@ object BlobDownload {
         val buf = ByteArray(BUFFER)
         var total = 0L
         try {
-            GZIPInputStream(source, BUFFER).use { input ->
+            source.use { input ->
                 while (true) {
                     val n = input.read(buf)
                     if (n < 0) break

@@ -171,7 +171,8 @@ private fun PickerView(vm: ExtractViewModel, scan: PartitionCatalog.Scan, onDown
     val over = free != null && bytes + MARGIN > free
     val haptics = LocalHaptics.current
     val liveCount = vm.liveShareableCount()
-    val showLive = liveCount > 0 || vm.contribute !is Contribute.State.Idle
+    val blocked = vm.shareBlockedReason()
+    val showLive = liveCount > 0 || blocked != null || vm.contribute !is Contribute.State.Idle
 
     // User data is huge and personal: ask once before anything puts it on the list.
     var dataAck by rememberSaveable { mutableStateOf(false) }
@@ -199,7 +200,8 @@ private fun PickerView(vm: ExtractViewModel, scan: PartitionCatalog.Scan, onDown
                         liveCount,
                         onShare = { vm.shareLive() },
                         live = true,
-                        onClose = { vm.clearShare() }
+                        onClose = { vm.clearShare() },
+                        blockedReason = blocked
                     )
                 }
             }
@@ -796,9 +798,10 @@ private fun FinishedView(vm: ExtractViewModel, s: ExtractViewModel.Session.Finis
             }
         }
         val shareable = vm.shareableCount()
-        if (shareable > 0 || vm.contribute !is Contribute.State.Idle) {
+        val blockedNow = vm.shareBlockedReason()
+        if (shareable > 0 || blockedNow != null || vm.contribute !is Contribute.State.Idle) {
             Section("Share")
-            ContributeCard(vm.contribute, shareable, onShare = { vm.shareBootFiles() })
+            ContributeCard(vm.contribute, shareable, onShare = { vm.shareBootFiles() }, blockedReason = blockedNow)
         }
         PrimaryButton("Done", I.Check) { vm.dismissResult() }
     }

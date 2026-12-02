@@ -8,11 +8,9 @@ import com.hermessu.app.data.extract.PartitionCatalog
 import com.hermessu.app.data.extract.PartitionExtractor
 import com.hermessu.app.data.su.RootShell
 import java.io.File
-import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
-import java.util.zip.GZIPOutputStream
 
 /**
  * Shares the boot-chain files that were just extracted with the RootIndex server. Blocking: call from a
@@ -24,7 +22,7 @@ import java.util.zip.GZIPOutputStream
  *  3. a vbmeta image must still have its flags at 0 (the manufacturer's file, not one prepared for rooting),
  *  4. a boot, init_boot or recovery image must be recognised as stock: one that already carries Magisk or
  *     KernelSU is never sent, and one that cannot be unpacked is not sent either.
- * Only then is it compressed, announced with `POST /v1/report` and, when the server asks for it, uploaded.
+ * Only then is it announced with `POST /v1/report` and, when the server asks for it, uploaded.
  *
  * The files are read through root, not straight from storage: root wrote them, and an app cannot count on
  * being allowed to read a file another uid created on shared storage. The working copies live in the app's
@@ -43,7 +41,13 @@ object Contribute {
 
     class Result(val node: String, val outcome: Outcome, val note: String)
 
-    private class Staged(val pick: UploadRules.Picked, val gzip: File)
+    private class Staged(val pick: UploadRules.Picked, val file: File)
+
+    /** The phone must be one that may share at all (locked bootloader, green verified boot): see [ShareGate]. */
+    private fun shareProblem(): Pair<ShareGate.Proof?, String?> = when (val v = ShareGate.readThisPhone()) {
+        is ShareGate.Verdict.Allowed -> v.proof to null
+        is ShareGate.Verdict.Refused -> null to v.why
+    }
 
     private fun identityProblem(identity: DeviceIdentity): String? = when {
         !identity.usable -> "This phone's build details could not be read: no fingerprint or model."
@@ -64,6 +68,8 @@ object Contribute {
         onStep: (String) -> Unit
     ): State {
         identityProblem(identity)?.let { return State.Failed(it) }
+        val (proof, refused) = shareProblem()
+        if (proof == null) return State.Failed(refused ?: "This phone may not share files.")
         val selection = UploadRules.pick(items, activeSlot)
         val results = ArrayList<Result>()
         for (s in selection.skipped) results += Result(s.node, Outcome.SKIPPED, s.reason)
@@ -79,7 +85,7 @@ object Contribute {
         work.deleteRecursively()
         if (!work.mkdirs()) return State.Failed("The app's private folder could not be used.")
         try {
-            // 1. Read, check and compress each file. Nothing has been sent yet.
+            // 1. Read and check each file. Nothing has been sent yet.
             val staged = ArrayList<Staged>()
             for ((i, pick) in selection.picked.withIndex()) {
                 onStep("Checking ${pick.node} (${i + 1} of ${selection.picked.size})")
@@ -88,7 +94,7 @@ object Contribute {
                 if (why != null) results += Result(pick.node, Outcome.SKIPPED, why)
             }
             if (staged.isEmpty()) return State.Done(results)
-            return send(api, identity, staged, results, onStep)
+            return send(api, identity, proof, staged, results, onStep)
         } finally {
             work.deleteRecursively()
         }
@@ -96,7 +102,7 @@ object Contribute {
 
     /**
      * Shares the boot chain of the running slot straight from the partitions, through su. Nothing is saved
-     * to the phone's storage: each partition is read into the app's private cache, checked, compressed,
+     * to the phone's storage: each partition is read into the app's private cache, checked,
      * and the cache is emptied at the end. Works with any root that lets this app run `su`, temporary or not.
      */
     fun runLive(
@@ -108,6 +114,8 @@ object Contribute {
         onStep: (String) -> Unit
     ): State {
         identityProblem(identity)?.let { return State.Failed(it) }
+        val (proof, refused) = shareProblem()
+        if (proof == null) return State.Failed(refused ?: "This phone may not share files.")
         val selection = UploadRules.pickLive(partitions, activeSlot)
         val results = ArrayList<Result>()
         for (s in selection.skipped) results += Result(s.node, Outcome.SKIPPED, s.reason)
@@ -130,7 +138,7 @@ object Contribute {
                 if (why != null) results += Result(pick.node, Outcome.SKIPPED, why)
             }
             if (staged.isEmpty()) return State.Done(results)
-            return send(api, identity, staged, results, onStep)
+            return send(api, identity, proof, staged, results, onStep)
         } finally {
             work.deleteRecursively()
         }
@@ -140,6 +148,7 @@ object Contribute {
     private fun send(
         api: ApiClient,
         identity: DeviceIdentity,
+        proof: ShareGate.Proof,
         staged: List<Staged>,
         results: MutableList<Result>,
         onStep: (String) -> Unit
@@ -147,7 +156,7 @@ object Contribute {
         // Tell the server what there is. It answers, per file, whether it wants the bytes.
         onStep("Telling the server")
         val declared = staged.map { UploadRules.Declared(it.pick.part, it.pick.sha256, it.pick.size) }
-        val body = UploadRules.reportJson(identity, declared)
+        val body = UploadRules.reportJson(identity, declared, proof)
         val answers = when (val reply = api.post("/v1/report", body)) {
             is ApiClient.Reply.Ok -> UploadRules.parseReport(reply.body)
                 ?: return State.Failed("The server's reply was not understood.")
@@ -169,7 +178,7 @@ object Contribute {
                         Result(node, Outcome.FAILED, "The server's reply had no upload address.")
                     } else {
                         onStep("Uploading ${st.pick.node} (${i + 1} of ${staged.size})")
-                        upload(api, node, path, st.gzip)
+                        upload(api, node, path, st.file)
                     }
                 }
                 else -> Result(node, Outcome.FAILED, "The server did not say what to do with this file.")
@@ -178,8 +187,8 @@ object Contribute {
         return State.Done(results)
     }
 
-    private fun upload(api: ApiClient, node: String, path: String, gzip: File): Result =
-        when (val reply = api.putFile(path, gzip)) {
+    private fun upload(api: ApiClient, node: String, path: String, file: File): Result =
+        when (val reply = api.putFile(path, file)) {
             is ApiClient.Reply.Ok -> {
                 val ack = UploadRules.parseAck(reply.body)
                 if (ack == null) {
@@ -217,7 +226,7 @@ object Contribute {
 
     /**
      * Reads one partition live and runs it through the same gate. The hash is that of the bytes that were
-     * read, which are the bytes that get compressed and sent. The partition must come out at exactly the
+     * read, which are the bytes that are sent. The partition must come out at exactly the
      * size the partition table gave.
      */
     private fun stageLive(
@@ -237,7 +246,11 @@ object Contribute {
         return checkAndPack(context, pick, copy, raw, work, out)
     }
 
-    /** The gate every file passes, saved or live: header, vbmeta flags, stock check, then gzip. */
+    /**
+     * The gate every file passes, saved or live: header, vbmeta flags, stock check. The file is sent as it
+     * is (the server's storage checks its SHA-256 while receiving it), so on success the working copy stays
+     * until the end of the run; on any refusal it is deleted at once.
+     */
     private fun checkAndPack(
         context: Context,
         pick: UploadRules.Picked,
@@ -246,7 +259,7 @@ object Contribute {
         work: File,
         out: MutableList<Staged>
     ): String? {
-        val gzip = File(work, "${pick.part}.gz")
+        var kept = false
         try {
             if (!UploadRules.magicMatches(pick.part, copy.head)) {
                 return "The file does not start with the header a ${pick.part} image has."
@@ -261,22 +274,12 @@ object Contribute {
                     BootImageKind.UNKNOWN -> return "Could not tell whether this image is stock, so it is not shared."
                 }
             }
-            try {
-                FileInputStream(raw).use { input ->
-                    GZIPOutputStream(FileOutputStream(gzip), BUFFER).use { gz -> input.copyTo(gz, BUFFER) }
-                }
-            } catch (_: Exception) {
-                gzip.delete()
-                return "The file could not be compressed."
-            }
-            if (gzip.length() > UploadRules.MAX_GZIP) {
-                gzip.delete()
-                return "Compressed, the file is larger than the server accepts."
-            }
-            out += Staged(pick, gzip)
+            if (raw.length() > UploadRules.MAX_RAW) return "The file is larger than the server accepts."
+            out += Staged(pick, raw)
+            kept = true
             return null
         } finally {
-            raw.delete()
+            if (!kept) raw.delete()
         }
     }
 

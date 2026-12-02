@@ -19,11 +19,11 @@ import java.util.Locale
  */
 object UploadRules {
 
-    /** Largest image the Worker accepts, after unzipping. */
-    const val MAX_RAW = 192L * 1024 * 1024
-
-    /** Largest body the Worker accepts, gzip. */
-    const val MAX_GZIP = 96L * 1024 * 1024
+    /**
+     * Largest image the Worker accepts. Files are sent as they are, and Cloudflare's free plan takes a request
+     * body of at most 100 MB, so a partition above this is not shared (the card says so).
+     */
+    const val MAX_RAW = 100_000_000L
 
     const val MAX_PARTS = 16
 
@@ -180,9 +180,15 @@ object UploadRules {
 
     class Declared(val part: String, val sha256: String, val size: Long)
 
-    /** The body of `POST /v1/report`. Part names and hashes are plain ASCII, so nothing needs escaping. */
-    fun reportJson(identity: DeviceIdentity, images: List<Declared>): String =
-        "{\"identity\":" + identity.toJson() + ",\"images\":[" +
+    /**
+     * The body of `POST /v1/report`. Part names and hashes are plain ASCII, so nothing needs escaping. The
+     * identity carries what the phone says about its bootloader ([ShareGate.Proof]); the server refuses a
+     * report without it.
+     */
+    fun reportJson(identity: DeviceIdentity, images: List<Declared>, proof: ShareGate.Proof): String =
+        "{\"identity\":" + identity.toJson().removeSuffix("}") +
+            ",\"bootloader_locked\":" + proof.locked + ",\"verified_boot\":\"" + proof.verifiedBoot + "\"}" +
+            ",\"images\":[" +
             images.joinToString(",") { "{\"part\":\"${it.part}\",\"sha256\":\"${it.sha256}\",\"size\":${it.size}}" } +
             "]}"
 
@@ -230,7 +236,9 @@ object UploadRules {
         code == "hash_mismatch" -> "The server computed a different SHA-256, so it refused the file."
         code == "size_mismatch" || code == "size_conflict" -> "The server disagrees about the file size."
         code == "bad_magic" -> "The server did not recognise the file header."
-        code == "bad_gzip_or_size" -> "The server could not unpack the file."
+        code == "vbmeta_modified" -> "The server saw that this vbmeta has been changed."
+        code == "storage_full" -> "The server's free storage is full. Nothing more is accepted for now."
+        code == "not_temp_root_source" -> "The server only accepts files from phones with a locked bootloader and green verified boot."
         code == "bad_ticket" -> "The upload permission expired. Start again."
         code == "too_large" -> "The file is larger than the server accepts."
         code == "revoked" -> "The server has withdrawn this file."

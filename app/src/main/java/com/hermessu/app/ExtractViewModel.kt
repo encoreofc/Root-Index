@@ -19,6 +19,7 @@ import com.hermessu.app.data.server.ApiClient
 import com.hermessu.app.data.server.BlobDownload
 import com.hermessu.app.data.server.Contribute
 import com.hermessu.app.data.server.MatchResult
+import com.hermessu.app.data.server.ShareGate
 import com.hermessu.app.data.server.ServerCheck
 import com.hermessu.app.data.server.UploadRules
 import kotlinx.coroutines.CancellationException
@@ -93,6 +94,10 @@ class ExtractViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Sharing the boot files that were just saved. Only starts when the person presses the button. */
     var contribute by mutableStateOf<Contribute.State>(Contribute.State.Idle)
+        private set
+
+    /** Whether this phone may share boot files at all (locked bootloader, green verified boot). Null until read. */
+    var shareGate by mutableStateOf<ShareGate.Verdict?>(null)
         private set
 
     private val lock = Any()
@@ -174,6 +179,7 @@ class ExtractViewModel(app: Application) : AndroidViewModel(app) {
         notice = null
         viewModelScope.launch {
             val result = withContext(Dispatchers.IO) { PartitionExtractor.scan() }
+            shareGate = withContext(Dispatchers.IO) { ShareGate.readThisPhone() }
             scan = when (result) {
                 is PartitionExtractor.ScanResult.Ready -> ScanState.Ready(result.scan)
                 is PartitionExtractor.ScanResult.NoRoot -> ScanState.NoRoot(result.detail)
@@ -227,6 +233,7 @@ class ExtractViewModel(app: Application) : AndroidViewModel(app) {
 
     /** How many of the files just saved could be shared. 0 hides the share card. */
     fun shareableCount(): Int {
+        if (shareBlockedReason() != null) return 0
         val finished = session as? Session.Finished ?: return 0
         return UploadRules.pick(finished.items, activeSlotNow()).picked.size
     }
@@ -257,8 +264,12 @@ class ExtractViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Why this phone may not share, or null when it may (or when that has not been read yet). */
+    fun shareBlockedReason(): String? = (shareGate as? ShareGate.Verdict.Refused)?.why
+
     /** How many boot-chain partitions of the running slot could be shared live. 0 hides the live card. */
     fun liveShareableCount(): Int {
+        if (shareBlockedReason() != null) return 0
         val ready = scan as? ScanState.Ready ?: return 0
         return UploadRules.pickLive(ready.scan.partitions, ready.scan.activeSlot).picked.size
     }
