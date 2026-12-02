@@ -799,8 +799,9 @@ private fun ResultRow(item: Item, verified: Boolean, onCopy: (() -> Unit)? = nul
         Spacer(Modifier.width(10.dp))
         Column(horizontalAlignment = Alignment.End) {
             Tag(word, mark.color())
-            if (item.bytes > 0) {
-                Text(PartitionCatalog.formatSize(item.bytes), style = TextStyle(fontSize = 12.sp, fontFamily = FontFamily.Monospace, color = C.muted, lineHeight = 18.sp))
+            val size = item.partition.size
+            if (size != null && size > 0) {
+                Text(PartitionCatalog.formatSize(size), style = TextStyle(fontSize = 12.sp, fontFamily = FontFamily.Monospace, color = C.muted, lineHeight = 18.sp))
             }
         }
     }
