@@ -115,7 +115,7 @@ class ExtractViewModel(app: Application) : AndroidViewModel(app) {
     private val busyProbe: () -> String? = {
         when {
             running -> "extracting partitions"
-            contribute is Contribute.State.Working -> "sharing boot files"
+            contribute is Contribute.State.Working -> "sharing files"
             else -> null
         }
     }

@@ -44,13 +44,43 @@ class UploadRulesTest {
     }
 
     @Test
-    fun onlyTheBootChainIsOnTheList() {
+    fun onlyBootChainBootloaderAndFirmwareAreOnTheList() {
         for (ok in listOf("boot", "init_boot", "recovery", "vendor_boot", "vendor_kernel_boot", "dtbo", "vbmeta", "vbmeta_system", "vbmeta_vendor")) {
             assertTrue(ok, UploadRules.allowed(ok))
         }
-        for (no in listOf("userdata", "efs", "persist", "modem", "super", "system", "kernel", "boot_x", "vbmeta_a_b_c_d", "")) {
+        for (ok in listOf("xbl", "xbl_config", "abl", "tz", "hyp", "aop", "devcfg", "keymaster", "modem", "dsp", "adsp", "cdsp", "bluetooth", "tee1", "fw_x", "md1img", "splash")) {
+            assertTrue(ok, UploadRules.allowed(ok))
+            assertTrue(ok, UploadRules.isOpen(ok))
+        }
+        for (no in listOf(
+            "userdata", "efs", "persist", "modemst1", "modemst2", "fsg", "fsc", "nvram", "devinfo", "frp", "misc", "metadata",
+            "super", "system", "vendor", "product", "ddr", "storsec", "seccfg", "uefivarstore", "keystore", "xbl_ramdump",
+            "oplusreserve1", "kernel", "boot_x", "vbmeta_a_b_c_d", ""
+        )) {
             assertFalse(no, UploadRules.allowed(no))
         }
+    }
+
+    @Test
+    fun bootloaderAndFirmwareImagesHaveNoHeaderToCheck() {
+        assertTrue(UploadRules.magicMatches("modem", ByteArray(16)))
+        assertTrue(UploadRules.magicMatches("xbl", ascii("anything")))
+        assertFalse(UploadRules.magicMatches("efs", ByteArray(16)))
+        // The boot-chain checks do not get weaker.
+        assertFalse(UploadRules.magicMatches("boot", ByteArray(16)))
+    }
+
+    @Test
+    fun theLimitIsFiveGigabytesAndBootAndVendorBootFit() {
+        assertEquals(5_000_000_000L, UploadRules.MAX_RAW)
+        val boot = 96L * 1024 * 1024
+        val vendorBoot = 100L * 1024 * 1024
+        val sel = UploadRules.pickLive(
+            listOf(part("boot_a", size = boot), part("vendor_boot_a", size = vendorBoot)),
+            "_a"
+        )
+        assertEquals(listOf("boot_a", "vendor_boot_a"), sel.picked.map { it.node })
+        assertTrue(sel.skipped.isEmpty())
     }
 
     @Test
@@ -110,14 +140,15 @@ class UploadRulesTest {
             item("init_boot_a", outcome = Outcome.NOT_CONFIRMED),
             item("dtbo_a", size = null),
             item("userdata", hash = sha),
+            item("persist"),
             item("modem_a")
         )
         val sel = UploadRules.pick(items, "_a")
-        assertEquals(listOf("boot", "vbmeta"), sel.picked.map { it.part })
-        assertEquals(listOf("boot_a", "vbmeta_a"), sel.picked.map { it.node })
+        assertEquals(listOf("boot", "vbmeta", "modem"), sel.picked.map { it.part })
+        assertEquals(listOf("boot_a", "vbmeta_a", "modem_a"), sel.picked.map { it.node })
         assertEquals(4096L, sel.picked[0].size)
         assertEquals(sha, sel.picked[0].sha256)
-        // userdata and modem are not boot chain: not mentioned. The rest are named with a reason.
+        // userdata and persist can never be shared: not mentioned. The rest are named with a reason.
         assertEquals(setOf("boot_b", "kernel", "init_boot_a", "dtbo_a"), sel.skipped.map { it.node }.toSet())
         assertTrue(sel.skipped.all { it.reason.isNotBlank() })
     }
@@ -183,6 +214,30 @@ class UploadRulesTest {
     }
 
     @Test
+    fun readsTheDirectUploadOfABigFile() {
+        val acct = "a".repeat(32)
+        val put = "https://$acct.r2.cloudflarestorage.com/bucket/raw/ab/$sha?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=AK%2F20270115%2Fauto%2Fs3%2Faws4_request&X-Amz-Signature=${sha}"
+        val reply = """
+            {"build_key":"k","images":[
+              {"part":"modem","sha256":"$sha","status":"upload","put_url":"$put",
+               "finish_url":"/v1/finish/$sha?build=k&part=modem&ticket=1.2"},
+              {"part":"dsp","sha256":"$sha","status":"upload","put_url":"https://evil.example/x?a=b",
+               "finish_url":"https://evil.example/y"},
+              {"part":"abl","sha256":"$sha","status":"voted"},
+              {"part":"tz","sha256":"$sha","status":"full"}
+            ]}
+        """.trimIndent()
+        val answers = UploadRules.parseReport(reply)!!
+        assertEquals(put, answers[0].putUrl)
+        assertEquals("/v1/finish/$sha?build=k&part=modem&ticket=1.2", answers[0].finishPath)
+        // An address that is not R2's, or a finish path that is not the server's own, is dropped.
+        assertNull(answers[1].putUrl)
+        assertNull(answers[1].finishPath)
+        assertEquals("voted", answers[2].status)
+        assertEquals("full", answers[3].status)
+    }
+
+    @Test
     fun refusesAReplyThatIsNotAReport() {
         assertNull(UploadRules.parseReport("not json"))
         assertNull(UploadRules.parseReport("{}"))
@@ -212,15 +267,15 @@ class UploadRulesTest {
     // ───────────────────────────── live sharing ─────────────────────────────
 
     @Test
-    fun livePickTakesTheRunningSlotsBootChainOnly() {
+    fun livePickTakesTheRunningSlotsSharedGroupsOnly() {
         val list = listOf(
             part("boot_a"), part("boot_b"), part("init_boot_a"), part("vbmeta_a"),
             part("userdata"), part("persist"), part("modem_a")
         )
         val sel = UploadRules.pickLive(list, "_a")
-        assertEquals(listOf("boot_a", "init_boot_a", "vbmeta_a"), sel.picked.map { it.node })
-        assertEquals(listOf("boot", "init_boot", "vbmeta"), sel.picked.map { it.part })
-        // The other slot is named with a reason; partitions outside the boot chain are not mentioned.
+        assertEquals(listOf("boot_a", "init_boot_a", "vbmeta_a", "modem_a"), sel.picked.map { it.node })
+        assertEquals(listOf("boot", "init_boot", "vbmeta", "modem"), sel.picked.map { it.part })
+        // The other slot is named with a reason; user data and identity partitions are not mentioned.
         assertEquals(listOf("boot_b"), sel.skipped.map { it.node })
     }
 

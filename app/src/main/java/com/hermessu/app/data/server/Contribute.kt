@@ -13,7 +13,7 @@ import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 
 /**
- * Shares the boot-chain files that were just extracted with the RootIndex server. Blocking: call from a
+ * Shares the boot-chain, bootloader and firmware files with the RootIndex server. Blocking: call from a
  * background thread. Nothing here is started without the person pressing the button.
  *
  * Every file goes through the same gate before the server hears about it:
@@ -75,7 +75,7 @@ object Contribute {
         for (s in selection.skipped) results += Result(s.node, Outcome.SKIPPED, s.reason)
         if (selection.picked.isEmpty()) {
             return if (results.isEmpty()) {
-                State.Failed("None of the saved files can be shared. Only the boot chain of the running slot can.")
+                State.Failed("None of the saved files can be shared. Only boot, bootloader and firmware partitions of the running slot can.")
             } else {
                 State.Done(results)
             }
@@ -101,7 +101,7 @@ object Contribute {
     }
 
     /**
-     * Shares the boot chain of the running slot straight from the partitions, through su. Nothing is saved
+     * Shares the boot, bootloader and firmware partitions of the running slot straight from the partitions, through su. Nothing is saved
      * to the phone's storage: each partition is read into the app's private cache, checked,
      * and the cache is emptied at the end. Works with any root that lets this app run `su`, temporary or not.
      */
@@ -121,7 +121,7 @@ object Contribute {
         for (s in selection.skipped) results += Result(s.node, Outcome.SKIPPED, s.reason)
         if (selection.picked.isEmpty()) {
             return if (results.isEmpty()) {
-                State.Failed("No boot-chain partition of the running slot was found on this phone.")
+                State.Failed("No boot, bootloader or firmware partition of the running slot was found on this phone.")
             } else {
                 State.Done(results)
             }
@@ -172,13 +172,24 @@ object Contribute {
                 "have" -> Result(node, Outcome.ALREADY_HAVE, "The server already holds this file and it is confirmed.")
                 "counted" -> Result(node, Outcome.ALREADY_COUNTED, "Your earlier upload of this file already counts.")
                 "revoked" -> Result(node, Outcome.SKIPPED, "The server has withdrawn this file.")
+                "full" -> Result(node, Outcome.SKIPPED, "The server's free storage is full, so this file was not taken.")
+                "too_big" ->
+                    Result(node, Outcome.SKIPPED, "The server is not set up for files this big yet (needs the R2 settings in the Worker).")
+                "voted" -> Result(node, Outcome.ALREADY_COUNTED, "The server already holds this big file; your report was counted without sending it again.")
                 "upload" -> {
                     val path = answer?.uploadPath
-                    if (path == null) {
-                        Result(node, Outcome.FAILED, "The server's reply had no upload address.")
-                    } else {
-                        onStep("Uploading ${st.pick.node} (${i + 1} of ${staged.size})")
-                        upload(api, node, path, st.file)
+                    val put = answer?.putUrl
+                    val finish = answer?.finishPath
+                    when {
+                        put != null && finish != null -> {
+                            onStep("Uploading ${st.pick.node} (${i + 1} of ${staged.size}), straight to storage")
+                            uploadDirect(api, node, put, finish, st)
+                        }
+                        path != null -> {
+                            onStep("Uploading ${st.pick.node} (${i + 1} of ${staged.size})")
+                            upload(api, node, path, st.file)
+                        }
+                        else -> Result(node, Outcome.FAILED, "The server's reply had no upload address.")
                     }
                 }
                 else -> Result(node, Outcome.FAILED, "The server did not say what to do with this file.")
@@ -189,18 +200,41 @@ object Contribute {
 
     private fun upload(api: ApiClient, node: String, path: String, file: File): Result =
         when (val reply = api.putFile(path, file)) {
-            is ApiClient.Reply.Ok -> {
-                val ack = UploadRules.parseAck(reply.body)
-                if (ack == null) {
-                    Result(node, Outcome.FAILED, "The server's reply was not understood.")
-                } else {
-                    val phones = if (ack.installs == 1) "1 phone has" else "${ack.installs} phones have"
-                    val tier = if (ack.tier == "confirmed") "confirmed" else "unverified until more phones send the same file"
-                    Result(node, Outcome.UPLOADED, "Stored: $tier. $phones sent it.")
-                }
-            }
+            is ApiClient.Reply.Ok -> ackResult(node, reply.body)
             is ApiClient.Reply.Error -> Result(node, Outcome.FAILED, UploadRules.errorText(reply.code, reply.detail))
             is ApiClient.Reply.Offline -> Result(node, Outcome.FAILED, "Could not reach the server: ${reply.reason}")
+        }
+
+    /**
+     * A file too big for the Worker: the bytes go straight to R2 (which checks the SHA-256 it was told to expect),
+     * then the Worker is asked to check what arrived and count it.
+     */
+    private fun uploadDirect(api: ApiClient, node: String, putUrl: String, finishPath: String, st: Staged): Result {
+        when (val sent = api.putFileDirect(putUrl, st.file, st.pick.sha256)) {
+            is ApiClient.Reply.Ok -> Unit
+            is ApiClient.Reply.Error -> return Result(node, Outcome.FAILED, UploadRules.errorText(sent.code, sent.detail))
+            is ApiClient.Reply.Offline -> return Result(node, Outcome.FAILED, "Could not reach the storage: ${sent.reason}")
+        }
+        return when (val done = api.post(finishPath, "{}")) {
+            is ApiClient.Reply.Ok -> ackResult(node, done.body)
+            is ApiClient.Reply.Error -> Result(node, Outcome.FAILED, UploadRules.errorText(done.code, done.detail))
+            is ApiClient.Reply.Offline -> Result(node, Outcome.FAILED, "Could not reach the server: ${done.reason}")
+        }
+    }
+
+    private fun ackResult(node: String, body: String): Result {
+        val ack = UploadRules.parseAck(body) ?: return Result(node, Outcome.FAILED, "The server's reply was not understood.")
+        val phones = if (ack.installs == 1) "1 phone has" else "${ack.installs} phones have"
+        val tier = if (ack.tier == "confirmed") "confirmed" else "unverified until more phones send the same file"
+        return Result(node, Outcome.UPLOADED, "Stored: $tier. $phones sent it.")
+    }
+
+    /** The phone must have room for a working copy of the file in the app's cache, and some to spare. */
+    private fun noRoomFor(context: Context, size: Long): String? =
+        if (context.cacheDir.usableSpace < size + UploadRules.SPARE_BYTES) {
+            "Not enough free space on the phone to read this file (needs ${PartitionCatalog.formatSize(size + UploadRules.SPARE_BYTES)} free)."
+        } else {
+            null
         }
 
     /**
@@ -214,6 +248,7 @@ object Contribute {
         work: File,
         out: MutableList<Staged>
     ): String? {
+        noRoomFor(context, pick.size)?.let { return it }
         val raw = File(work, "${pick.part}.raw")
         val copy = copyThroughRoot(path, raw)
             ?: return "The saved file could not be read again."
@@ -235,6 +270,7 @@ object Contribute {
         work: File,
         out: MutableList<Staged>
     ): String? {
+        noRoomFor(context, live.size)?.let { return it }
         val raw = File(work, "${live.part}.raw")
         val copy = copyThroughRoot(live.path, raw)
             ?: return "The partition could not be read through su. Some root setups do not let apps read block devices."

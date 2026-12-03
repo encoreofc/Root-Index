@@ -178,7 +178,7 @@ fun ContributeCard(
                 Contribute.State.Idle -> {
                     if (blockedReason != null) {
                         Text(
-                            "Only phones with temporary root can share boot files: their files are the untouched " +
+                            "Only phones with temporary root can share files: their files are the untouched " +
                                 "ones from the manufacturer, which is what other people need.",
                             style = T.small
                         )
@@ -186,12 +186,12 @@ fun ContributeCard(
                     } else {
                     Text(
                         if (live) {
-                            "Share $count boot partition(s) of the running slot straight from this phone. " +
+                            "Share $count partition(s) of the running slot straight from this phone. " +
                                 "Nothing is saved to storage first. Each one is read and checked in " +
                                 "the app's private space, which is emptied afterwards. A partition that already " +
                                 "carries a root tool, or has been changed, is never sent."
                         } else {
-                            "Share $count boot file(s) from the running slot, so anyone with the same build can " +
+                            "Share $count file(s) from the running slot, so anyone with the same build can " +
                                 "download them. Each file is read again and checked first. A file that already " +
                                 "carries a root tool, or has been changed, is never sent."
                         },
@@ -203,7 +203,7 @@ fun ContributeCard(
                             "location, or any other partition.",
                         style = T.small
                     )
-                    PrimaryButton(if (live) "Share from this phone" else "Share boot files", I.Upload) { onShare() }
+                    PrimaryButton(if (live) "Share from this phone" else "Share files", I.Upload) { onShare() }
                     }
                 }
                 is Contribute.State.Working -> Row(verticalAlignment = Alignment.CenterVertically) {

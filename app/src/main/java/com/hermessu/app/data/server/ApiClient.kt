@@ -52,6 +52,42 @@ class ApiClient(
         return authorized("PUT", path, payload, UPLOAD_READ_MS)
     }
 
+    /**
+     * Sends [file] straight to R2 on the presigned address [url] (a file too big for the Worker). No token here: the
+     * address itself is the permission. The SHA-256 goes along in the header the address was signed with, so R2
+     * refuses bytes that do not hash to it. Blocking.
+     */
+    fun putFileDirect(url: String, file: File, sha256Hex: String): Reply {
+        var conn: HttpURLConnection? = null
+        return try {
+            conn = URL(url).openConnection() as HttpURLConnection
+            conn.requestMethod = "PUT"
+            conn.connectTimeout = CONNECT_MS
+            conn.readTimeout = DIRECT_READ_MS
+            conn.setRequestProperty("User-Agent", "RootIndex-App")
+            conn.setRequestProperty("x-amz-checksum-sha256", hexToBase64(sha256Hex))
+            conn.setRequestProperty("Content-Type", "application/octet-stream")
+            conn.doOutput = true
+            conn.setFixedLengthStreamingMode(file.length())
+            conn.outputStream.use { out -> FileInputStream(file).use { it.copyTo(out, 64 * 1024) } }
+            val status = conn.responseCode
+            val stream = if (status in 200..299) conn.inputStream else conn.errorStream
+            val text = stream?.use { readLimited(it) } ?: ""
+            if (status in 200..299) {
+                Reply.Ok(status, text)
+            } else {
+                val code = R2_CODE.find(text)?.groupValues?.get(1)?.lowercase()?.let { "r2_$it" } ?: "http_$status"
+                Reply.Error(status, code, null)
+            }
+        } catch (e: TooBig) {
+            Reply.Offline("The storage's reply was too big")
+        } catch (e: Exception) {
+            Reply.Offline(e.message?.take(160) ?: e.javaClass.simpleName)
+        } finally {
+            conn?.disconnect()
+        }
+    }
+
     /** The stored token, or a newly registered one. [Reply.Ok.body] is the token. */
     fun ensureToken(): Reply {
         val saved = prefs.getString(KEY_TOKEN, null)
@@ -143,6 +179,14 @@ class ApiClient(
         const val CONNECT_MS = 10_000
         const val READ_MS = 30_000
         const val UPLOAD_READ_MS = 180_000
+        const val DIRECT_READ_MS = 900_000
+        val R2_CODE = Regex("<Code>([A-Za-z0-9]{1,60})</Code>")
+
+        /** The 64 hex characters of a SHA-256 as Base64, the form of the `x-amz-checksum-sha256` header. */
+        fun hexToBase64(hex: String): String {
+            val raw = ByteArray(hex.length / 2) { hex.substring(it * 2, it * 2 + 2).toInt(16).toByte() }
+            return java.util.Base64.getEncoder().encodeToString(raw)
+        }
         const val MAX_REPLY_BYTES = 256 * 1024
     }
 }
