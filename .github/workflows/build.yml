@@ -47,8 +47,15 @@ jobs:
       - name: Install the Android SDK parts the app needs
         shell: bash
         run: |
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37" "build-tools;37.0.0" > /dev/null
+          SDKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKM" --licenses > /dev/null 2>&1 || true
+          "$SDKM" --list 2>/dev/null | grep -oE 'platforms;android-37[^ ]*' | sort -u || true
+          # The Android 37 platform is published under more than one name; try each, never fail here.
+          # If none installs, Gradle downloads it itself (the licenses are accepted above).
+          for P in "platforms;android-37.0" "platforms;android-37"; do
+            if "$SDKM" "$P" > /dev/null 2>&1; then echo "Installed $P"; break; fi
+          done
+          "$SDKM" "build-tools;37.0.0" > /dev/null 2>&1 || echo "build-tools 37.0.0 left for Gradle to fetch"
 
       - name: Self-test the trust script
         run: python3 scripts/test_apk_trust.py
