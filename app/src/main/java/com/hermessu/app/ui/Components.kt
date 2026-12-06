@@ -643,9 +643,8 @@ fun SearchField(value: String, onValueChange: (String) -> Unit, placeholder: Str
 enum class RootTab { HOME, SUPERUSER, MODULES, EXTRACT, TERMINAL, SETTINGS }
 
 /*
- * The floating pill tab bar below is a port of the Material bottom bar of SukiSU Nova
- * (BottomBarMaterial.kt / FloatingNavItem, https://github.com/SukiSU-Nova/SukiSU-Nova, GPL-3.0):
- * same layout, sizes, selected-tab pill and open/close animation. Only the colours (this app's own
+ * The floating pill tab bar below follows the layout of the manager's Material bottom bar
+ * (FloatingNavItem; GPL-3.0, credit in NOTICE.md): same layout, sizes, selected-tab pill and open/close animation. Only the colours (this app's own
  * palette), the icons and the tab list are different. See NOTICE.md.
  */
 

@@ -23,12 +23,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # The app itself builds with JDK 17. Magisk v31.1's own build script insists on JDK 25
+      # The app itself builds with JDK 21. Magisk v31.1's own build script insists on JDK 25
       # being the default 'javac', so it is installed second (the last one installed wins PATH).
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
 
       - uses: actions/setup-java@v4
         with:
@@ -41,7 +41,14 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: 8.10.2
+          gradle-version: 9.7.1
+
+      # The app needs the Android 37 platform and its build tools (the runner image may not have them yet).
+      - name: Install the Android SDK parts the app needs
+        shell: bash
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37" "build-tools;37.0.0" > /dev/null
 
       - name: Self-test the trust script
         run: python3 scripts/test_apk_trust.py
@@ -96,8 +103,8 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          # Back to JDK 17 for the app build (the Magisk step above needed 25).
-          export JAVA_HOME="$JAVA_HOME_17_X64"
+          # Back to JDK 21 for the app build (the Magisk step above needed 25).
+          export JAVA_HOME="$JAVA_HOME_21_X64"
           export PATH="$JAVA_HOME/bin:$PATH"
           java -version
           gradle "$APK_TASK" --no-daemon --console=plain 2>&1 | tee build.log

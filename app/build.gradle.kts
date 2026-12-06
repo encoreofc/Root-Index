@@ -1,7 +1,11 @@
+import com.google.protobuf.gradle.id
+
 plugins {
-    id("com.android.application")
-    id("org.jetbrains.kotlin.android")
-    id("org.jetbrains.kotlin.plugin.compose")
+    alias(libs.plugins.agp.app)
+    alias(libs.plugins.compose.compiler)
+    alias(libs.plugins.kotlin.serialization)
+    alias(libs.plugins.protobuf)
+    id("kotlin-parcelize")
 }
 
 // True only for a real release build: the private key then comes from the environment (see signingConfigs).
@@ -9,7 +13,12 @@ val releaseSigning: Boolean = System.getenv("HERMESSU_MODE") == "release"
 
 android {
     namespace = "com.hermessu.app"
-    compileSdk = 35
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 0
+        }
+    }
+    buildToolsVersion = "37.0.0"
 
     defaultConfig {
         applicationId = "com.hermessu.app"
@@ -26,6 +35,9 @@ android {
             "String", "UPDATE_URL",
             if (repo.isNotEmpty()) "\"https://github.com/$repo/releases/latest/download/update.json\"" else "\"\""
         )
+        // The manager pages show these in their build information.
+        buildConfigField("boolean", "IS_PR_BUILD", "false")
+        buildConfigField("String", "MANAGER_COMMIT", "\"${System.getenv("GITHUB_SHA").orEmpty()}\"")
     }
 
     // TWO keys, on purpose (see SECURITY.md):
@@ -69,41 +81,138 @@ android {
     // Lint must not fail a release build over warnings; the real checks are the CI steps.
     lint {
         abortOnError = false
+        checkReleaseBuilds = false
     }
 
     compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_17
-        targetCompatibility = JavaVersion.VERSION_17
+        // java.time and java.nio.file are used throughout the manager pages but only exist from Android 8.0
+        // (and parts later); desugaring keeps them available.
+        isCoreLibraryDesugaringEnabled = true
+        sourceCompatibility = JavaVersion.VERSION_21
+        targetCompatibility = JavaVersion.VERSION_21
     }
-    kotlinOptions { jvmTarget = "17" }
 
     packaging {
+        dex {
+            useLegacyPackaging = true
+        }
         jniLibs {
             // Extract native libraries at install time so they can be executed.
             useLegacyPackaging = true
+            excludes += "lib/*/libandroidx.graphics.path.so"
             // Ship the prebuilt binary byte-for-byte.
             keepDebugSymbols += "**/libbootimg.so"
         }
     }
 
+    androidResources {
+        generateLocaleConfig = true
+    }
+
+    dependenciesInfo {
+        includeInApk = false
+        includeInBundle = false
+    }
+
     buildFeatures {
-        compose = true
+        aidl = true
         buildConfig = true
+        compose = true
+        resValues = true
+    }
+}
+
+protobuf {
+    protoc {
+        artifact = libs.protobuf.protoc.get().toString()
+    }
+    generateProtoTasks {
+        ofNonTest().forEach { task ->
+            task.builtins {
+                id("java") {
+                    option("lite")
+                }
+                id("kotlin") {
+                    option("lite")
+                }
+            }
+        }
+    }
+}
+
+kotlin {
+    compilerOptions {
+        freeCompilerArgs.addAll(
+            "-opt-in=androidx.compose.material3.ExperimentalMaterial3Api",
+            "-opt-in=androidx.compose.material3.ExperimentalMaterial3ExpressiveApi",
+        )
     }
 }
 
 dependencies {
-    implementation(platform("androidx.compose:compose-bom:2024.10.00"))
-    implementation("androidx.compose.ui:ui")
-    implementation("androidx.compose.foundation:foundation")
-    implementation("androidx.compose.material3:material3")
-    implementation("androidx.activity:activity-compose:1.9.3")
-    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
-    implementation("androidx.core:core-ktx:1.13.1")
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+    coreLibraryDesugaring(libs.desugar.jdk.libs.nio)
+
+    implementation(libs.androidx.exifinterface)
+    implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.core.splashscreen)
+
+    implementation(platform(libs.androidx.compose.bom))
+    implementation(libs.androidx.compose.material.icons.core)
+    implementation(files("libs/material-icons-custom.jar"))
+    implementation(libs.androidx.compose.material3)
+    implementation(libs.androidx.compose.ui)
+    implementation(libs.androidx.compose.ui.tooling.preview)
+    implementation(libs.androidx.documentfile)
+
+    debugImplementation(libs.androidx.compose.ui.test.manifest)
+    debugImplementation(libs.androidx.compose.ui.tooling)
+
+    implementation(libs.androidx.lifecycle.runtime.compose)
+    implementation(libs.androidx.lifecycle.runtime.ktx)
+    implementation(libs.androidx.lifecycle.viewmodel.compose)
+    implementation(libs.androidx.navigationevent.compose)
+
+    implementation(libs.com.github.topjohnwu.libsu.core)
+    implementation(libs.com.github.topjohnwu.libsu.service)
+    implementation(libs.com.github.topjohnwu.libsu.io)
+
+    implementation(libs.dev.rikka.rikkax.parcelablelist)
+
+    implementation(libs.kotlinx.coroutines.core)
+    implementation(libs.kotlinx.coroutines.android)
+    implementation(libs.kotlinx.serialization.json)
+
+    implementation(libs.commonmark)
+    implementation(libs.commonmark.ext.gfm.tables)
+    implementation(libs.commonmark.ext.gfm.strikethrough)
+    implementation(libs.commonmark.ext.autolink)
+    implementation(libs.commonmark.ext.task.list.items)
+
+    implementation(libs.androidx.webkit)
+    implementation(libs.hiddenapibypass)
+
+    implementation(libs.miuix.ui)
+    implementation(libs.miuix.icons)
+    implementation(libs.miuix.nav)
+    implementation(libs.miuix.preference)
+    implementation(libs.miuix.blur)
+
+    implementation(libs.reorderable)
+
+    implementation(platform(libs.okhttp.bom))
+    implementation(libs.okhttp)
+
+    implementation(libs.material.kolor)
+    implementation(libs.appiconloader)
+
+    implementation(libs.commons.compress)
+    implementation(libs.xz)
+    implementation(libs.protobuf.kotlin.lite)
+    implementation(libs.coil.compose)
 
     // Plain JVM tests of the pure logic (no phone needed): gradle testDebugUnitTest
-    testImplementation("junit:junit:4.13.2")
+    testImplementation(libs.junit)
     // The real org.json for unit tests: the copy inside android.jar only throws "not mocked".
     testImplementation("org.json:json:20240303")
 }

@@ -32,12 +32,20 @@ also GPL-3.0, so this is compliant).
   helper are new code written for this project, not copied from Magisk.
 
 
-## SukiSU Nova (bottom tab bar)
+## SukiSU Nova (manager user interface)
 
-The floating pill tab bar in `app/src/main/java/com/hermessu/app/ui/Components.kt` (`BottomNav` and
-`FloatingNavItem`) is a port of the Material bottom bar of **SukiSU Nova**
-(`BottomBarMaterial.kt`, `FloatingNavItem`), a fork of SukiSU-Ultra and KernelSU, licensed under GPL-3.0.
+The user interface of HermesSU (everything under `app/src/main/java/com/hermessu/app/manager/`, its
+resources, translations and the Theme Store client) is derived from the manager app of **SukiSU Nova**,
+a fork of SukiSU-Ultra and KernelSU, licensed under GPL-3.0.
 
 - Source: https://github.com/SukiSU-Nova/SukiSU-Nova
-- Same layout, sizes and open/close animation as upstream; this app's own colours, icons and tab list.
+- Changes: package renamed, the kernel JNI layer replaced by `Natives.kt` / `RootEngine.kt` on top of
+  this project's own Magisk-based root code, module and superuser back ends mapped to `MagiskModules`
+  and `SuPolicies`, upstream self-update disabled, branding removed. Kernel-only features (KPM, SuSFS,
+  kernel flashing) are inert here.
+- The Theme Store talks to its upstream server; the file format and protocol identifiers are kept
+  unchanged for that reason.
+- The floating tab bar in `ui/Components.kt` (`BottomNav`, `FloatingNavItem`) follows the same design.
+- Other bundled libraries keep their own licenses: miuix, Kyant0/AndroidLiquidGlass (Apache-2.0), libsu,
+  Coil, OkHttp, commonmark and others, as listed in `gradle/libs.versions.toml`.
 - This project is GPL-3.0 as well, so the licenses are compatible.

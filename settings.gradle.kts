@@ -10,6 +10,8 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
+        // The root-shell library (libsu) is published here.
+        maven("https://jitpack.io")
     }
 }
 rootProject.name = "HermesSU"

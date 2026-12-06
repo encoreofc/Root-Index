@@ -36,7 +36,11 @@ object MagiskModules {
         /** True when the `remove` marker exists: the folder is deleted at the next restart. */
         val removing: Boolean,
         /** True when the `update` marker exists: a newer copy takes over at the next restart. */
-        val updating: Boolean
+        val updating: Boolean,
+        /** `versionCode` from module.prop; 0 when the module has none. */
+        val versionCode: Long = 0L,
+        /** `updateJson` from module.prop: where the module publishes its newest version; empty when none. */
+        val updateJson: String = ""
     )
 
     sealed interface ListResult {
@@ -119,7 +123,9 @@ object MagiskModules {
                 description = props["description"].orEmpty(),
                 enabled = !flags.first,
                 removing = flags.second,
-                updating = flags.third
+                updating = flags.third,
+                versionCode = props["versionCode"]?.toLongOrNull() ?: 0L,
+                updateJson = props["updateJson"].orEmpty()
             )
         }
 
