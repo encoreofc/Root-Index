@@ -1,6 +1,7 @@
 package com.hermessu.app.manager
 
 import android.os.Parcelable
+import com.hermessu.app.R
 import androidx.annotation.Keep
 import androidx.compose.runtime.Immutable
 import kotlinx.parcelize.Parcelize
